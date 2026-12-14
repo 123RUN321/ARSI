@@ -52,8 +52,6 @@ Policy 使用 `rsi.policy/v1`，与 `rsi.recipe/v1` 的 Recipe 配合使用。�
 | `loop`       | 循环执行一组步骤。                     | `steps` 填循环内容，`maxIterations` 必填，结果为 0 到 100,000 的整数；可用 `while` 提前结束循环、用 `output` 定义返回值。                                        |
 | `control`    | 退出循环、跳过当前轮或终止流程。       | `control` 填 `break`、`continue` 或 `fail`；使用 `fail` 时还需填写 `reason`。                                                                                    |
 
-如果已记录的判定表明重试无效，可以在 `control: fail` 步骤中设置 `recoverable: false`。实验会按给定的失败原因终止，Watchdog 跳过本次诊断和自动重试。省略该字段时，沿用 Recipe 的恢复设置。
-
 Runtime 会在整个流程中执行 [Recipe 预算](configuration_zh.md#限制与预算)。
 
 ### 用表达式读取数据

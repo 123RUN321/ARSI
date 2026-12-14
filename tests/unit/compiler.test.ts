@@ -224,18 +224,6 @@ test('only typed new DSL fields and explicit declared state are accepted', () =>
       ],
     },
     { ...base, steps: [{ id: 'stop', type: 'control', control: 'fail' }] },
-    {
-      ...base,
-      steps: [
-        {
-          id: 'stop',
-          type: 'control',
-          control: 'fail',
-          reason: 'invalid',
-          recoverable: 'false',
-        },
-      ],
-    },
     { ...base, steps: [{ id: 'reflection', type: 'reflection' }] },
     { ...base, output: '${{ loop.index }}' },
     { ...base, output: '${{ init.old.output }}' },

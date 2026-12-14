@@ -17,6 +17,7 @@ import {
 } from '../../src/contracts/index.js';
 import { operatorbenchDefinition } from '../../src/plugins/evaluator-operatorbench/index.js';
 import { Recipe } from '../../src/runtime/loaders/recipe.js';
+import { readWatchdog } from '../../src/runtime/watchdog/records.js';
 import { object, string } from '../../src/shared/json.js';
 import {
   prepareOperatorProposerFixture,
@@ -937,7 +938,7 @@ test('SDK infrastructure failure stops static search without being treated as a 
   );
 });
 
-test('a failed baseline full-call precision check stops before search and stays failed on resume', async (t) => {
+test('Watchdog diagnoses a failed baseline full-call without repeating the replay on resume', async (t) => {
   const f = await setup(t, { format: 'ascendc' });
   const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
   delete recipe.watchdog;
@@ -947,7 +948,7 @@ test('a failed baseline full-call precision check stops before search and stays 
       executable: join(process.cwd(), 'tests/fixtures/watchdog/codex.cjs'),
     },
   };
-  await writeFile(f.recipePath, stringify(recipe));
+  await writeFile(f.recipePath, JSON.stringify(recipe));
   await writeFile(
     join(f.root, 'example/baseline/input.py'),
     operatorFixtureSource('fixture:latency=10 fixture:full-incorrect'),
@@ -956,7 +957,7 @@ test('a failed baseline full-call precision check stops before search and stays 
   for (const resume of [false, true]) {
     await assert.rejects(
       f.manager.run(f.recipePath, { id, resume }),
-      /baseline full-call replay failed precision/i,
+      /Watchdog blocked/,
     );
     const record = await f.manager.get(id);
     assert.equal(record.status, 'failed');
@@ -964,7 +965,16 @@ test('a failed baseline full-call precision check stops before search and stays 
     assert.equal(record.output, undefined);
     assert.equal(object(record.usage).evaluationRuns, 2);
   }
-  assert.deepEqual(await f.manager.facts.list('watchdog'), []);
+  const incidents = await readWatchdog(f.manager.facts, id);
+  assert.equal(incidents.length, 2);
+  for (const incident of incidents) {
+    assert.equal(incident.trigger, 'experiment-failed');
+    assert.match(
+      string(incident.detail),
+      /baseline full-call replay failed precision/i,
+    );
+    assert.equal(incident.decision, 'blocked');
+  }
   const calls = await f.manager.facts.list('calls');
   assert.ok(!calls.some((call) => call.bindingId === 'proposer'));
   const replays = calls.filter(

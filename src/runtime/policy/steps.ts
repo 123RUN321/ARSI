@@ -515,34 +515,24 @@ export class ForEachStep implements Step {
     };
   }
 }
-/** The Policy has a conclusive failure that automatic recovery cannot change. */
-export class TerminalPolicyError extends Error {}
-
 export type ControlAction =
   | { action: 'break' }
   | { action: 'continue' }
-  | { action: 'fail'; reason: Template; recoverable?: boolean };
+  | { action: 'fail'; reason: Template };
 export class ControlStep implements Step {
   readonly type = 'control';
   readonly id: string;
   readonly control: ControlAction;
   constructor(value: JsonObject) {
-    this.id = declaration(
-      value,
-      this.type,
-      value.control === 'fail'
-        ? ['control', 'reason', 'recoverable']
-        : ['control'],
-    );
+    this.id = declaration(value, this.type, ['control', 'reason']);
     if (value.control === 'fail')
       this.control = Object.freeze({
         action: 'fail',
         reason: required(value.reason, `${this.id}.reason`),
-        ...(value.recoverable !== undefined && {
-          recoverable: boolean(value.recoverable, `${this.id}.recoverable`),
-        }),
       });
     else if (value.control === 'break' || value.control === 'continue') {
+      if (value.reason !== undefined)
+        throw new Error(`${this.id}.reason: only fail accepts reason`);
       this.control = Object.freeze({ action: value.control });
     } else
       throw new Error(`${this.id}.control: expected break, continue or fail`);
@@ -561,17 +551,16 @@ export class ControlStep implements Step {
     const reason = context.evaluate(this.control.reason);
     if (typeof reason !== 'string')
       throw new Error(`${context.stepPath}.reason must be string`);
-    if (this.control.recoverable === false)
-      throw new TerminalPolicyError(reason);
     throw new Error(reason);
   }
   toJSON(): JsonObject {
-    const { action, ...fields } = this.control;
     return {
       id: this.id,
       type: this.type,
-      control: action,
-      ...structuredClone(fields),
+      control: this.control.action,
+      ...(this.control.action === 'fail'
+        ? { reason: structuredClone(this.control.reason) }
+        : {}),
     };
   }
 }

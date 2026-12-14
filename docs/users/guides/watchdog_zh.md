@@ -4,8 +4,6 @@
 
 用 CLI 或 SDK 启动实验时，Watchdog 默认开启。某一步报错、无法确认请求是否成功，或实验进程意外退出时，Watchdog 会请 Agent 查看已有结果，判断实验可以继续、值得重试，还是需要你处理。
 
-Policy 可以用 [`recoverable: false`](writing-policies_zh.md#步骤类型) 标记已有明确结论的失败。Watchdog 会跳过本次诊断和重试。例如，算子搜索中冻结基线的 full-call 回放未通过精度检查时，实验直接终止。
-
 ## 选择恢复模式
 
 在 Recipe 顶层设置 `watchdog`。

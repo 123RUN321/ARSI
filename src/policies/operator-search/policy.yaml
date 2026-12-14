@@ -187,7 +187,6 @@ steps:
         - id: fail_baseline_replay
           type: control
           control: fail
-          recoverable: false
           reason: Baseline full-call replay failed precision checks. Search cannot start.
   - id: static_search
     type: loop

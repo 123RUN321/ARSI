@@ -52,8 +52,6 @@ List steps in execution order under `steps`. Each step declares `id` and `type`,
 | `loop`       | Repeat a sequence of steps.                                | Supply the loop body in `steps` and required `maxIterations`, evaluating to an integer from 0 to 100,000. Optionally use `while` to end the loop early and `output` to define its return value.                                                                        |
 | `control`    | Exit a loop, skip the current iteration, or end the flow.  | Set `control` to `break`, `continue`, or `fail`; `fail` also requires `reason`.                                                                                                                                                                                        |
 
-On a `control: fail` step, set `recoverable: false` when a recorded verdict rules out retrying. The experiment ends with the supplied reason and skips Watchdog diagnosis and automatic retry for this failure. Omit the field to keep the Recipe's normal recovery behavior.
-
 The Runtime enforces the [Recipe budget](configuration.md#limits-and-budgets) across the workflow.
 
 ### Read data with expressions
