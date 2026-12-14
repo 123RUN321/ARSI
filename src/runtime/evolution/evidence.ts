@@ -24,13 +24,13 @@ import {
 import { projectEvidence } from '../services/facts/evidence.js';
 import { projectEvidenceFiles } from '../services/facts/evidence-files.js';
 import { safeId } from '../storage/index.js';
-import type { EvidenceCall } from './evidence-window.js';
+import type {
+  EvidenceCall,
+  SummaryEvidence,
+} from '../../contracts/models/summary-evidence.js';
+import { redactJsonSecrets, secretValues } from '../../shared/secrets.js';
 import type { RuntimeEvolutionObserve } from './schema.js';
 import { projectCandidateEvidence } from './candidate-evidence.js';
-import {
-  isOperatorMetricsSummary,
-  readOperatorSummary,
-} from './operator-summary.js';
 import { executionEvidencePackets } from '../services/facts/evidence-packets.js';
 import {
   selectEvidenceWindow,
@@ -53,6 +53,7 @@ export interface EvidenceOptions {
   directory?: string;
   view?: RuntimeEvolutionEvidenceView;
   window?: ReflectionEvidenceWindow;
+  summaryEvidence?: SummaryEvidence;
   isAgentBinding?(binding: string): boolean;
   currentRevisionRefs?: JsonObject;
 }
@@ -64,6 +65,39 @@ export interface EvolutionEvidence {
 function task(call: EvidenceCall): JsonValue {
   const value = call.input.taskId ?? call.input.task ?? call.input.dataset;
   return typeof value === 'string' || typeof value === 'number' ? value : null;
+}
+
+async function readSummary(
+  context: RuntimeContext,
+  call: EvidenceCall,
+  rules: SummaryEvidence,
+): Promise<string | undefined> {
+  const { output } = call;
+  if (
+    call.record.status !== 'succeeded' ||
+    typeof output.summaryRef !== 'string' ||
+    !output.summaryRef.startsWith('artifact:')
+  )
+    return;
+  let value: JsonValue;
+  try {
+    value = await context.artifacts.readJson(output.summaryRef);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return;
+    throw error;
+  }
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    value.access === 'private' ||
+    value.visibility === 'private' ||
+    value.experimentId !== context.experimentId ||
+    !rules.matchesArtifact(call, value)
+  )
+    return;
+  return canonical(redactJsonSecrets(value, secretValues()));
 }
 
 /** A persisted, scope-local trigger snapshot. References, not arbitrary strings, authorize expansion. */
@@ -91,6 +125,7 @@ export async function collectEvolutionEvidence(
     excludedMeasurements,
     excludedProducers,
     withheldSelections,
+    summaryIds,
     restrictedWorkspaces,
   } = window;
   const files: JsonObject = {};
@@ -384,14 +419,16 @@ export async function collectEvolutionEvidence(
         ),
       };
     }
+    const isSummary = summaryIds.has(id);
     if (
       options.kind === 'reflection' &&
       includeTrainingFeedback &&
-      isOperatorMetricsSummary(call.record) &&
+      isSummary &&
+      options.summaryEvidence &&
       !restrictedWorkspaces.has(id) &&
       entry.role === 'primary'
     ) {
-      const body = await readOperatorSummary(context, call);
+      const body = await readSummary(context, call, options.summaryEvidence);
       if (body !== undefined) {
         const summaryPath = `context/evolution/calls/${id}-summary.json`;
         storeDocument(summaryPath, body, detailLimit - bytes);
@@ -399,10 +436,7 @@ export async function collectEvolutionEvidence(
         summary.summaryPath = summaryPath;
       }
     }
-    if (
-      !includeExecutionDetails ||
-      (restrictedWorkspaces.has(id) && isOperatorMetricsSummary(call.record))
-    )
+    if (!includeExecutionDetails || (restrictedWorkspaces.has(id) && isSummary))
       record = summary;
     store(path, safeText(record));
     if (typeof call.output.diffRef === 'string')

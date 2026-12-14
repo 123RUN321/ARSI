@@ -1,19 +1,8 @@
 import type { JsonObject, JsonValue } from '../../contracts/index.js';
-import {
-  isOperatorMetricsSummary,
-  operatorSummarySources,
-} from './operator-summary.js';
+import type { EvidenceCall } from '../../contracts/models/summary-evidence.js';
 import { matchesStepPath } from './trigger.js';
 import { digest, string, strings } from '../../shared/json.js';
 import type { EvidenceOptions, EvolutionEvidence } from './evidence.js';
-
-export interface EvidenceCall {
-  record: JsonObject;
-  input: JsonObject;
-  output: JsonObject;
-  frame: string;
-  parent: string;
-}
 
 export const asObject = (value: JsonValue | undefined): JsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -55,6 +44,7 @@ type EvidenceWindow =
       excludedMeasurements: Set<string>;
       excludedProducers: Set<string>;
       withheldSelections: Set<string>;
+      summaryIds: Set<string>;
       restrictedWorkspaces: Set<string>;
     };
 /** Select one durable observation window before expanding authorized references. */
@@ -328,11 +318,11 @@ export async function selectEvidenceWindow(
   const unsafeEvidence = new Map<string, boolean>();
   for (const call of calls) {
     const refs = [
-      call.input.measurementRef,
-      call.input.incumbentMeasurementRef,
-      call.input.candidateMeasurementRef,
-      call.input.diagnosticMeasurementRef,
-      call.input.candidateDiagnosticMeasurementRef,
+      ...Object.entries(call.input)
+        .filter(
+          ([key]) => key === 'measurementRef' || key.endsWith('MeasurementRef'),
+        )
+        .map(([, ref]) => ref),
       call.output.measurementRef,
       ...(Array.isArray(call.input.measurementRefs)
         ? call.input.measurementRefs
@@ -381,27 +371,31 @@ export async function selectEvidenceWindow(
       }
     }
   }
-  // A summarizer and its Agent can repeat every proposal, repair, assessment and decision.
-  const summaries = allRecords.filter(isOperatorMetricsSummary);
-  if (summaries.length) {
-    const sourcesAllowed = operatorSummarySources(
+  // A summarizer and its Agent can repeat text from any of their sources.
+  const rules = options.summaryEvidence;
+  const summaryIds = new Set<string>();
+  for (const record of allRecords) {
+    // Without built-in rules, even an unfinished summarizer must not expose its children.
+    if (
+      rules?.matches(record) ??
+      String(record.contractId).startsWith('contract.summarizer-')
+    )
+      summaryIds.add(string(record.callId));
+  }
+  if (summaryIds.size) {
+    const sourcesAllowed = rules?.sourcesAllowed(
       calls.filter(
         (call) =>
           !excludedProducers.has(String(call.record.callId)) &&
           !belongsTo(String(call.record.callId), restrictedWorkspaces),
       ),
     );
-    const admittedSummaries = new Set(
-      calls
-        .filter(
-          (call) =>
-            isOperatorMetricsSummary(call.record) && sourcesAllowed(call),
-        )
-        .map((call) => call.record.callId),
-    );
-    for (const record of summaries)
-      if (!admittedSummaries.has(record.callId))
-        restrictedWorkspaces.add(string(record.callId));
+    const unverified = new Set(summaryIds);
+    for (const call of calls) {
+      const id = String(call.record.callId);
+      if (unverified.has(id) && sourcesAllowed?.(call)) unverified.delete(id);
+    }
+    for (const id of unverified) restrictedWorkspaces.add(id);
   }
   const allowed = calls.filter(
     (call) =>
@@ -433,6 +427,7 @@ export async function selectEvidenceWindow(
     excludedMeasurements,
     excludedProducers,
     withheldSelections,
+    summaryIds,
     restrictedWorkspaces,
   };
 }

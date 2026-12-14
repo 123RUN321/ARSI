@@ -1,16 +1,21 @@
-import type {
-  JsonObject,
-  JsonValue,
-  RuntimeContext,
+import {
+  metricSelectorContract,
+  operatorProposerContract,
+  operatorSummarizerContract,
+  operatorbenchContract,
+  type JsonObject,
+  type JsonValue,
 } from '../../contracts/index.js';
+import type {
+  EvidenceCall,
+  SummaryEvidence,
+} from '../../contracts/models/summary-evidence.js';
 import { canonical, digest } from '../../shared/json.js';
-import { redactJsonSecrets, secretValues } from '../../shared/secrets.js';
-import type { EvidenceCall } from './evidence-window.js';
 
-export function isOperatorMetricsSummary(record: JsonObject): boolean {
+function matches(record: JsonObject): boolean {
   const input = record.input;
   return (
-    record.contractId === 'contract.summarizer-operator' &&
+    record.contractId === operatorSummarizerContract.id &&
     input !== null &&
     typeof input === 'object' &&
     !Array.isArray(input) &&
@@ -19,8 +24,8 @@ export function isOperatorMetricsSummary(record: JsonObject): boolean {
 }
 
 /** A selected summary can repeat results from other producers. Require their scoped receipts too. */
-export function operatorSummarySources(
-  authorized: EvidenceCall[],
+function sourcesAllowed(
+  authorized: readonly EvidenceCall[],
 ): (call: EvidenceCall) => boolean {
   const measurements = new Set<JsonValue | undefined>();
   const decisions = new Set<JsonValue | undefined>();
@@ -28,17 +33,17 @@ export function operatorSummarySources(
   for (const call of authorized) {
     if (call.record.status !== 'succeeded') continue;
     if (
-      call.record.contractId === 'contract.operatorbench' &&
+      call.record.contractId === operatorbenchContract.id &&
       typeof call.output.measurementRef === 'string'
     )
       measurements.add(call.output.measurementRef);
     if (
-      call.record.contractId === 'contract.selector-metrics' &&
+      call.record.contractId === metricSelectorContract.id &&
       typeof call.output.decisionRef === 'string'
     )
       decisions.add(call.output.decisionRef);
     if (
-      call.record.contractId === 'contract.proposer-operator' &&
+      call.record.contractId === operatorProposerContract.id &&
       call.input.phase === 'metrics' &&
       typeof call.output.analysisRef === 'string'
     ) {
@@ -99,49 +104,30 @@ export function operatorSummarySources(
   };
 }
 
-export async function readOperatorSummary(
-  context: RuntimeContext,
-  call: EvidenceCall,
-): Promise<string | undefined> {
-  const { input, output } = call;
-  if (
-    call.record.status !== 'succeeded' ||
-    typeof output.summaryRef !== 'string' ||
-    !output.summaryRef.startsWith('artifact:')
-  )
-    return;
-  let value: JsonValue;
-  try {
-    value = await context.artifacts.readJson(output.summaryRef);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-      return;
-    throw error;
-  }
-  if (
-    value === null ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    value.access === 'private' ||
-    value.visibility === 'private' ||
-    value.schemaVersion !== 'rsi.operator-metrics-summary/v1' ||
-    value.experimentId !== context.experimentId ||
-    (value.actionReportRef !== undefined &&
-      value.actionReportRef !==
-        'artifact:' + digest({ actions: input.actions })) ||
-    value.round !== input.round ||
-    value.analysisRef !== input.analysisRef ||
-    value.parentCandidateRef !== input.parentCandidateRef ||
-    value.incumbentMeasurementRef !== input.incumbentMeasurementRef ||
-    value.candidateDiagnosticMeasurementRef !==
-      input.candidateDiagnosticMeasurementRef ||
-    value.decisionRef !== input.decisionRef ||
-    !Array.isArray(input.candidateRefs) ||
-    !Array.isArray(value.candidateRefs) ||
-    canonical(value.candidateRefs) !== canonical(input.candidateRefs) ||
-    !Array.isArray(value.measurementRefs) ||
-    canonical(value.measurementRefs) !== canonical(input.measurementRefs)
-  )
-    return;
-  return canonical(redactJsonSecrets(value, secretValues()));
+function matchesArtifact({ input }: EvidenceCall, value: JsonObject): boolean {
+  return (
+    value.schemaVersion === 'rsi.operator-metrics-summary/v1' &&
+    (value.actionReportRef === undefined ||
+      value.actionReportRef ===
+        'artifact:' + digest({ actions: input.actions })) &&
+    value.round === input.round &&
+    value.analysisRef === input.analysisRef &&
+    value.parentCandidateRef === input.parentCandidateRef &&
+    value.incumbentMeasurementRef === input.incumbentMeasurementRef &&
+    value.candidateDiagnosticMeasurementRef ===
+      input.candidateDiagnosticMeasurementRef &&
+    value.decisionRef === input.decisionRef &&
+    Array.isArray(input.candidateRefs) &&
+    Array.isArray(value.candidateRefs) &&
+    canonical(value.candidateRefs) === canonical(input.candidateRefs) &&
+    Array.isArray(input.measurementRefs) &&
+    Array.isArray(value.measurementRefs) &&
+    canonical(value.measurementRefs) === canonical(input.measurementRefs)
+  );
 }
+
+export const operatorSummaryEvidence: SummaryEvidence = {
+  matches,
+  sourcesAllowed,
+  matchesArtifact,
+};

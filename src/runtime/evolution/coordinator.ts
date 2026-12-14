@@ -15,7 +15,12 @@ import type { MemoryConfig, ReflectionConfig } from './schema.js';
 
 type CoordinatorOptions = Pick<
   CycleOptions,
-  'context' | 'directory' | 'getDefinition' | 'callId' | 'invoke'
+  | 'context'
+  | 'directory'
+  | 'getDefinition'
+  | 'callId'
+  | 'invoke'
+  | 'summaryEvidence'
 > & {
   memory?: MemoryConfig;
   reflection?: ReflectionConfig;
@@ -110,6 +115,7 @@ export class RuntimeEvolutionCoordinator {
       invoke,
       callId,
       getDefinition,
+      summaryEvidence: this.options.summaryEvidence,
       bindings: activation.bindings,
       revisionRefs: activation.revisionRefs,
     };

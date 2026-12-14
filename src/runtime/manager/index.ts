@@ -1076,6 +1076,8 @@ export class Manager {
       const root = context('_root', 'root');
       const evolution = new RuntimeEvolutionCoordinator({
         context: root,
+        summaryEvidence:
+          this.options.registry.context.get('rsiSummaryEvidence'),
         directory: this.directory,
         dispatch,
         memory,

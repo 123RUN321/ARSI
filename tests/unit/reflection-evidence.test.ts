@@ -1,3 +1,5 @@
+import { operatorSummaryEvidence } from '../../src/plugins/summarizer-operator/evidence.js';
+import type { SummaryEvidence } from '../../src/contracts/models/summary-evidence.js';
 import { FileAgentRecorder } from '../../src/runtime/storage/agent-records.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -697,6 +699,9 @@ test('held-out measurements cannot expose selector values or nested Agent receip
     { measurementRef: 'holdout-result' },
     { measurementRefs: ['holdout-result'] },
     { evidenceRefs: ['evidence-prior'] },
+    { diagnosticMeasurementRef: 'holdout-result' },
+    { candidateDiagnosticMeasurementRef: 'holdout-result' },
+    { baselineMeasurementRef: 'holdout-result' },
   ];
   for (const [i, input] of inputs.entries()) {
     const id = 'select-' + i;
@@ -1427,6 +1432,56 @@ test('cumulative Reflection rereads earlier completed rounds and freezes each sc
   );
 });
 
+test('Reflection admits a summary only through its configured evidence rules', async (t) => {
+  const f = await fixture(t);
+  const body = {
+    experimentId: 'experiment',
+    source: 'source',
+    text: 'allowed',
+  };
+  await f.call('source', 'producer', 1);
+  await f.call('derived', 'summary', 2, {
+    contractId: 'contract.summarizer-example',
+    input: { source: 'source', text: 'DERIVED_DETAILS' },
+    output: { summaryRef: await f.artifacts.putJson(body) },
+  });
+  await f.call('child', 'agent', 2, {
+    parentCallId: 'derived',
+    input: { text: 'CHILD_DETAILS' },
+  });
+  const summaryEvidence: SummaryEvidence = {
+    matches: (record) => record.contractId === 'contract.summarizer-example',
+    sourcesAllowed: (calls) => (call) =>
+      calls.some(({ record }) => record.callId === call.input.source),
+    matchesArtifact: (call, value) => value.source === call.input.source,
+  };
+  const options = {
+    observe: {},
+    window: 'cumulative' as const,
+    summaryEvidence,
+  };
+  const path = 'context/evolution/calls/derived-summary.json';
+  const visible = await f.collect('admitted', 3, options);
+  assert.deepEqual(
+    JSON.parse(string(object(visible.snapshot.files)[path])),
+    body,
+  );
+  const hidden = await f.collect('excluded', 3, {
+    ...options,
+    observe: { excludeBindings: ['producer'] },
+  });
+  assert.equal(object(hidden.snapshot.files)[path], undefined);
+  const unconfigured = await f.collect('unconfigured', 3, {
+    observe: {},
+    window: 'cumulative',
+  });
+  for (const result of [hidden, unconfigured])
+    assert.doesNotMatch(
+      JSON.stringify(result.snapshot.files),
+      /DERIVED_DETAILS|CHILD_DETAILS|derived-summary/,
+    );
+});
+
 test('Reflection mounts scoped operator round summaries only in training views with access to their sources', async (t) => {
   const f = await fixture(t);
   for (const [id, measurementRef] of [
@@ -1557,6 +1612,7 @@ test('Reflection mounts scoped operator round summaries only in training views w
   }
   const bindings = ['eval', 'proposer', 'summary', 'agent'];
   const options = {
+    summaryEvidence: operatorSummaryEvidence,
     view: 'training-summary' as const,
     window: 'cumulative' as const,
     observe: { bindings },
