@@ -484,6 +484,82 @@ test('inferencebench rejects service fields owned by its Application before SDK 
   assert.equal(calls, 0);
 });
 
+test('recorded operator doctor checks inventory and replay hooks without executing the adapter', async (t) => {
+  const f = await fixture(t);
+  const example = resolve('examples/artifacts/kernel/transpose-copy-triton');
+  const directory = join(f.directory, 'baseline');
+  await mkdir(directory);
+  await writeFile(join(directory, 'input.py'), 'pass');
+  await writeFile(join(directory, 'helper.py'), 'pass');
+  const data = f.recipe.toJSON();
+  data.application = {
+    plugin: 'application.kernel',
+    config: {
+      format: 'ascendc',
+      entryFile: 'input.py',
+      target: { schema: join(example, 'target.yaml') },
+      baseline: { directory },
+    },
+  };
+  const recipe = await Recipe.fromJSON(data, f.registry, {
+    sourcePath: join(f.directory, 'recipe.json'),
+  });
+  for (const name of ['task.json', 'problem.py', 'test.py'])
+    await writeFile(
+      join(f.directory, name),
+      await readFile(join(example, 'task', name)),
+    );
+  const adapter = join(f.directory, 'replay.py');
+  const prepare = `raise RuntimeError("Doctor must not import replay.py")
+def prepare_calls(*args, **options):
+    def isolate_incumbent(source): pass
+    return []
+`;
+  await writeFile(adapter, prepare);
+  const task = {
+    directory: f.directory,
+    recordedRanking: true,
+    profileLayouts: false,
+  };
+  const benchmark = {
+    name: 'kernel',
+    config: { python: process.platform === 'win32' ? 'python' : 'python3' },
+  };
+  const context = f.context(
+    { task, benchmark },
+    'evaluator.operatorbench-recorded',
+    {
+      recipe,
+      runtime: new RuntimeContext().extend({ rootDirectory: f.directory }),
+    },
+  );
+  const doctor = createOperatorbenchDoctor(async () => nativeReport());
+  const { checks } = await doctor(context);
+  assert.equal(checks[0]!.status, 'failed');
+  assert.match(checks[0]!.reason ?? '', /single-file/);
+  assert.equal(checks[1]!.status, 'unchecked');
+  await rm(join(directory, 'helper.py'));
+  const missing = await doctor(context);
+  assert.match(missing.checks[0]!.reason ?? '', /isolate_incumbent/);
+  assert.equal(missing.checks[1]!.status, 'unchecked');
+  const paired = prepare + 'from helpers import isolate as isolate_incumbent\n';
+  await writeFile(adapter, paired + 'isolate_incumbent = None\n');
+  assert.match(
+    (await doctor(context)).checks[0]!.reason ?? '',
+    /isolate_incumbent/,
+  );
+  await writeFile(adapter, paired);
+  assert.equal((await doctor(context)).checks[1]!.status, 'passed');
+  task.profileLayouts = true;
+  const noLayout = await doctor(context);
+  assert.match(noLayout.checks[0]!.reason ?? '', /layout_key/);
+  await writeFile(
+    adapter,
+    paired + 'key = lambda problem, invocation_id: "all"\nlayout_key = key\n',
+  );
+  assert.equal((await doctor(context)).checks[1]!.status, 'passed');
+});
+
 test('operatorbench delegates first-case SDK assessment configuration and rejects invalid task identities', async (t) => {
   const f = await fixture(t);
   const source = resolve(
