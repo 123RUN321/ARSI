@@ -75,7 +75,7 @@ A recorded kernel task accepts `float16`, `bfloat16`, `float32`, `int32`, and `i
 
 For a single-file Ascend C task, enable `bindings.evaluator.config.task.recordedRanking` with an Evaluator that supports recorded timing and a locked `replay.py` adapter. Implement `isolate_incumbent(source)` to isolate the incumbent symbols. After strict checks, search ranks the full recorded workload using `latencyMeanMs`. Delivery uses `fullCallMeanMs`. The original single-scenario evidence stays in the SDK result and does not define a speedup for this workload.
 
-Run Doctor before starting. Recorded ranking requires an SDK that exports `parseKernelRecordedTiming`. The baseline advertises paired scoring only when enabled. With both options omitted the policy keeps the original evaluator request shape.
+Run Doctor before starting. Recorded ranking requires an SDK that exports `parseKernelRecordedTiming`. When you enable recorded ranking, `policy.operator-search` binds `evaluator.operatorbench-recorded` with `contract.operatorbench-recorded`. By default, `evaluator.operatorbench` and third-party plugins keep the original `contract.operatorbench` request and response schemas.
 
 For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
 

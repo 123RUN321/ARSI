@@ -147,6 +147,13 @@ export async function readOperatorSource(
   };
 }
 
+function isOperatorEvaluator(id: JsonValue | undefined): boolean {
+  return (
+    id === 'evaluator.operatorbench' ||
+    id === 'evaluator.operatorbench-recorded'
+  );
+}
+
 export async function readOperatorMeasurement(
   ref: string,
   context: RuntimeContext,
@@ -158,7 +165,7 @@ export async function readOperatorMeasurement(
     measurement.experimentId !== context.experimentId
   )
     throw new Error('Operator measurement ownership mismatch');
-  if (object(measurement.evaluator).pluginId !== 'evaluator.operatorbench')
+  if (!isOperatorEvaluator(object(measurement.evaluator).pluginId))
     throw new Error('Operator context requires an operatorbench measurement');
   return measurement;
 }
@@ -680,7 +687,9 @@ export async function profile(
     completion:
       measurement.status === 'succeeded' && measurement.finishedAt !== null,
     evaluator:
-      object(measurement.evaluator).pluginId === 'evaluator.operatorbench',
+      object(measurement.evaluator).pluginId ===
+        object(incumbent.evaluator).pluginId &&
+      isOperatorEvaluator(object(measurement.evaluator).pluginId),
     cleanup: provenance.cleanup === 'confirmed',
     artifact: provenance.artifactRef === parent.artifactRef,
     source: matchesOperatorSource(

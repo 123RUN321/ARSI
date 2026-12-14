@@ -14,6 +14,7 @@ import {
 } from '../shared/kernel-execution.js';
 import type {
   OperatorbenchInput,
+  RecordedOperatorbenchInput,
   OperatorbenchOutput,
 } from '../../contracts/plugin-types/operatorbench.js';
 import { digest, object, string } from '../../shared/json.js';
@@ -54,7 +55,7 @@ export async function createOperatorbench(
   config: OperatorbenchConfig,
   ctx: RuntimeContext,
   runner: EvaluatorRunner = sdkRunner,
-): Promise<Operation<OperatorbenchInput, OperatorbenchOutput>> {
+): Promise<Operation<RecordedOperatorbenchInput, OperatorbenchOutput>> {
   ctx.event?.on('rsi/doctor', operatorbenchDoctor);
   ctx.event?.on('rsi/cleanup', (request) =>
     cleanupEvaluatorBinding(request, 'kernel'),
@@ -299,7 +300,6 @@ export async function createOperatorbench(
                   action: 'evaluate',
                   measurementRef,
                   format: execution.format,
-                  ...(recorded && { recordedRanking: true as const }),
                 };
         },
       );

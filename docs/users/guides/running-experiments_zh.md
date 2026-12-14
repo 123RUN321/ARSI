@@ -152,6 +152,10 @@ Runtime 恢复预算用量、当前生效的 Memory 快照、兼容的 Reflectio
 
 启用 `bindings.evaluator.config.task.recordedRanking: true` 时，搜索前仍会回放初始基线。搜索时交错测量候选与当前版本。交付时在最终回放中交错测量排名第一的候选与冻结基线，选择器比较这次回放中的两组均值。候选未达门槛时，交付测量仍指向搜索前已验证的基线回放。
 
+选择器的 `incumbentValue` 记录本次对照实测值。候选未通过时，`selectedValue` 与保留的测量引用一致。
+
+续跑时保持 `recordedRanking` 和 `profileLayouts` 不变。切换任一选项时请使用新的实验 ID。若需与已有测量比较，请沿用原 SDK 和适配器构建版本。选择器会拒绝跨不兼容版本的比较。
+
 输出中的 `delivery` 记录排名第一的候选、两次回放的测量和交付决定。`bestCandidateRef` 和 `bestMeasurementRef` 指向交付的候选及其测量。`finalMeasurementRef` 和 `finalValidity` 描述排名第一的候选的回放结果。回退时，Dashboard 只将基线列为交付结果，并单独提供排名第一的候选的回放链接。
 
 OperatorBench 的常规评测、性能采样和完整调用回放均计入已配置的评测预算。操作调用次数在 `usage.operations` 中累计。Recipe 设置了 `budget.operations` 时，Dashboard 会显示该上限。

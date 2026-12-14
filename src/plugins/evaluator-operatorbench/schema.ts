@@ -12,21 +12,29 @@ export type OperatorbenchConfig = EvaluatorConfig & {
   };
 };
 
-export const operatorbenchConfigSchema: JsonObject = {
-  type: 'object',
-  properties: {
-    task: recordSchema(
-      {
-        directory: { type: 'string', minLength: 1, 'x-rsi-path': 'directory' },
-        requireReplay: { const: true },
-        recordedRanking: { type: 'boolean' },
-        profileLayouts: { type: 'boolean' },
-      },
-      ['directory'],
-    ),
-  },
-  required: ['task', 'benchmark'],
-};
+function configSchema(recorded: boolean): JsonObject {
+  return {
+    type: 'object',
+    properties: {
+      task: recordSchema(
+        {
+          directory: {
+            type: 'string',
+            minLength: 1,
+            'x-rsi-path': 'directory',
+          },
+          requireReplay: { const: true },
+          recordedRanking: { const: recorded },
+          profileLayouts: recorded ? { type: 'boolean' } : { const: false },
+        },
+        recorded ? ['directory', 'recordedRanking'] : ['directory'],
+      ),
+    },
+    required: ['task', 'benchmark'],
+  };
+}
+export const operatorbenchConfigSchema = configSchema(false);
+export const recordedOperatorbenchConfigSchema = configSchema(true);
 
 /** Reject incompatible opt-in tasks before the first charged verification. */
 export function checkRecordedTask(

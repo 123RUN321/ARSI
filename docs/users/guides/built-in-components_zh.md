@@ -75,7 +75,7 @@ Application 根据初始内容创建候选版本，检查并提交修改，并�
 
 在单文件 Ascend C 任务中，可将 `bindings.evaluator.config.task.recordedRanking` 设为 `true`。需要支持录制计时的 Evaluator 和锁定的 `replay.py`。任务适配器通过 `isolate_incumbent(source)` 隔离当前版本的入口符号。严格验收通过后，搜索用全部录制调用的均值作为 `latencyMeanMs`，交付使用 `fullCallMeanMs`。原始单场景数据留在 SDK 证据里，不用于计算全调用的参考加速比。
 
-启动前先运行 Doctor。录制计时需要 SDK 导出 `parseKernelRecordedTiming`。基线评测仅在启用时声明配对评分。省略这两个选项时，策略保持原有的评测请求格式。
+启动前先运行 Doctor。录制计时需要 SDK 导出 `parseKernelRecordedTiming`。开启录制排名后，`policy.operator-search` 绑定 `evaluator.operatorbench-recorded` 和 `contract.operatorbench-recorded`。默认情况下，`evaluator.operatorbench` 和第三方插件仍使用原有的 `contract.operatorbench` 请求与响应格式。
 
 搜索时用 `selector.metric` 最小化 `latencyMeanMs`，并设置 `candidateValid` 前置条件。交付沿用固定规则。如需两个阶段的耗时降幅都严格超过 2%，分别在 `bindings.selector.config` 和 `bindings.deliverySelector.config` 下设置 `minRelativeImprovement: 0.02`，保留原有交付平局规则。每次评测交错运行两个版本，会增加设备工作量。
 

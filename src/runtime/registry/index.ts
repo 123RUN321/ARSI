@@ -25,6 +25,8 @@ import {
   withAgentExecutionTimeout,
 } from '../../shared/agent-deadline.js';
 
+type PreparePolicy = (declaration: JsonObject, bindings: JsonObject) => void;
+
 interface Registration {
   definition: OperationDefinition;
   createManaged(
@@ -37,7 +39,10 @@ interface Registration {
 export class Registry {
   readonly context = new Context();
   private readonly registrations = new Map<string, Registration>();
-  private readonly policyFiles = new Map<string, string>();
+  private readonly policyFiles = new Map<
+    string,
+    { path: string; prepare?: PreparePolicy }
+  >();
   private readonly references = new Map<string, number>();
   private readonly contracts = new Map<string, PluginContract>();
   registerContract(value: PluginContract): PluginContract {
@@ -196,10 +201,10 @@ export class Registry {
       void fiber.dispose();
     };
   }
-  registerPolicy(id: string, path: string): void {
+  registerPolicy(id: string, path: string, prepare?: PreparePolicy): void {
     if (this.registrations.has(id) || this.policyFiles.has(id))
       throw new Error(`Duplicate ID ${id}`);
-    this.policyFiles.set(id, path);
+    this.policyFiles.set(id, { path, ...(prepare && { prepare }) });
   }
   get(id: string): OperationDefinition {
     return this.registration(id).definition;
@@ -217,8 +222,12 @@ export class Registry {
     if (!registration) throw new Error(`Unknown plugin ${id}`);
     return registration;
   }
+  /** Resolve a fresh Recipe before compilation. Locked policies already contain the resolved contract. */
+  policyPreparation(id: string): PreparePolicy | undefined {
+    return this.policyFiles.get(id)?.prepare;
+  }
   policy(id: string): string {
-    const path = this.policyFiles.get(id);
+    const path = this.policyFiles.get(id)?.path;
     if (!path) throw new Error(`Unknown policy ${id}`);
     return path;
   }
