@@ -150,7 +150,23 @@ Runtime 恢复预算用量、当前生效的 Memory 快照、兼容的 Reflectio
 
 输出中的 `delivery` 记录排名第一的候选、两次回放的测量和交付决定。`bestCandidateRef` 和 `bestMeasurementRef` 指向交付的候选及其测量。`finalMeasurementRef` 和 `finalValidity` 描述排名第一的候选的回放结果。
 
-运行 `arsi show <experiment-id> --operator-search-usage` 可查看 `operatorSearchUsage`。其中 `proposals` 和 `repairs` 分别统计逻辑提案、修复调用，以及实际创建了候选的调用数。`agentCalls` 分别统计生成、修复、诊断、总结、Memory 和 Reflection 的 Agent 调用数、后端在各阶段返回的不同会话 ID 数、没有返回会话 ID 的调用数，以及有计时记录的调用耗时之和。`profiles` 单独记录设备采样的调用数和耗时。`metricsRounds` 逐轮记录有计时的顶层 Policy 调用数和耗时之和，并根据已保存的输出或检查点标记该轮是否提交。耗时之和排除续跑之间的等待时间，Memory 和 Reflection 继续在各自阶段统计。耗时或提交状态为 null 表示缺少相应的记录。各阶段的耗时可能重叠。统计使用每个逻辑调用当前的持久化回执，排除已被替换的早期重试，以及 Agent 内部未记录的模型请求。OperatorBench 的常规评测、性能采样和完整调用回放均计入已配置的评测预算。操作调用次数在 `usage.operations` 中累计。Recipe 设置了 `budget.operations` 时，Dashboard 会显示该上限。
+OperatorBench 的常规评测、性能采样和完整调用回放均计入已配置的评测预算。操作调用次数在 `usage.operations` 中累计。Recipe 设置了 `budget.operations` 时，Dashboard 会显示该上限。
+
+## 查看算子搜索用量
+
+在实验工作目录中运行[分析脚本](../../../src/entries/operator-search-usage.ts)。将 `ARSI_CHECKOUT` 设为已执行 `pnpm build` 的仓库绝对路径，并将 `operator-01` 替换为实验 ID。第一条命令查看实验结果。第二条命令读取本地 `.rsi/` 记录，单独输出包含 `id` 和 `operatorSearchUsage` 的 JSON 报告，无需指定插件目录。
+
+```sh
+arsi show operator-01 --checkpoint
+node "$ARSI_CHECKOUT/dist/src/entries/operator-search-usage.js" operator-01
+```
+
+- `proposals` 和 `repairs` 分别统计逻辑提案、修复次数以及其中实际创建候选的次数。
+- `agentCalls` 按生成、修复、诊断、总结、Memory 和 Reflection 分组。每个阶段列出调用次数、后端返回的不同会话 ID 数、未返回会话 ID 的调用次数及已知耗时之和。
+- `profiles` 记录设备采样的调用次数和耗时。
+- `metricsRounds` 逐轮统计顶层 Policy 调用总数、有计时记录的调用数及其耗时之和。脚本根据已保存的输出或检查点判断每轮是否已提交。耗时或提交状态为 null 表示缺少相应的记录。
+
+耗时排除续跑之间的等待时间。各阶段可能重叠，演进调用单独统计。脚本使用每个逻辑调用当前保存的回执，排除已被替换的重试记录和 Agent 未记录的内部模型请求。
 
 ## 工作台
 

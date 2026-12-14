@@ -87,15 +87,6 @@ test('CLI lists a startup-only experiment and shows the blocked diagnosis with o
     assert.equal(detail.watchdog[0].reason, reason);
     assert.equal('settings' in detail.watchdog[0], false);
   }
-  const report = await command(
-    'show',
-    startup.id,
-    '--checkpoint',
-    '--operator-search-usage',
-  );
-  assert.equal(report.watchdog[0].reason, reason);
-  assert.equal(report.operatorSearchUsage.proposals.calls, 0);
-  assert.deepEqual(report.operatorSearchUsage.metricsRounds, []);
   await assert.rejects(manager.get(startup.id), { code: 'ENOENT' });
   const completed = {
     id: startup.id,

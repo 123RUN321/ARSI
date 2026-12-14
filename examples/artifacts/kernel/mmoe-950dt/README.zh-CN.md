@@ -49,8 +49,11 @@ export MMOE_DEVICE_LOCK=/path/to/experiment-state/npu0.lock
 
 每个算子使用一个尚未创建的短路径工作目录。也可在命令末尾传入已有的运行环境脚本路径，该脚本须提供相同的环境并支持 `@python`。
 
-首次调用设备前，启动脚本执行 `knowledge_query.py discover --json`，将知识库覆盖范围保存到 `.rsi/cannbot-query.json`。启动脚本为 RSI 及其 Agent 设置 `RSI_CANNBOT_SKILLS_ROOT`，指向配置包内共享的 `cannbot-skills` 目录。Doctor 检查配置的目录检索技能，结果保存在 `.rsi/rerun-doctor.json`。搜索期间可以对照 Agent 的索引调用和提案说明，确认具体采用了哪条建议。进入新工作目录后，可用以下命令查看结果和搜索用量。
+首次调用设备前，启动脚本执行 `knowledge_query.py discover --json`，将知识库覆盖范围保存到 `.rsi/cannbot-query.json`。启动脚本为 RSI 及其 Agent 设置 `RSI_CANNBOT_SKILLS_ROOT`，指向配置包内共享的 `cannbot-skills` 目录。Doctor 检查配置的目录检索技能，结果保存在 `.rsi/rerun-doctor.json`。搜索期间可以对照 Agent 的索引调用和提案说明，确认具体采用了哪条建议。进入新工作目录后，用 `show` 查看实验结果，再运行独立的分析脚本，从同一份本地记录中读取搜索用量。
 
 ```sh
-"$new_kit/runtime.example.sh" node "${ARSI_CHECKOUT:-$new_kit/cli}/dist/src/entries/cli/main.js" --plugin-dir "$new_kit/plugin" show "$(cat .rsi/rerun-id)" --operator-search-usage --checkpoint
+id=$(cat .rsi/rerun-id)
+entries="${ARSI_CHECKOUT:-$new_kit/cli}/dist/src/entries"
+"$new_kit/runtime.example.sh" node "$entries/cli/main.js" --plugin-dir "$new_kit/plugin" show "$id" --checkpoint
+"$new_kit/runtime.example.sh" node "$entries/operator-search-usage.js" "$id"
 ```

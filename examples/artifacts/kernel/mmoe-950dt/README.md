@@ -49,8 +49,11 @@ export MMOE_DEVICE_LOCK=/path/to/experiment-state/npu0.lock
 
 Choose a short, unused workspace path for each kernel. To reuse a site launcher, pass its path as the optional last argument. It must supply the same environment and support `@python`.
 
-Before the first device call, the launcher runs `knowledge_query.py discover --json` and saves the knowledge coverage in `.rsi/cannbot-query.json`. It sets `RSI_CANNBOT_SKILLS_ROOT` to the shared `cannbot-skills` directory in the kit for RSI and its Agents. Doctor checks the configured catalog skill and writes `.rsi/rerun-doctor.json`. During search, inspect the Agent's catalog calls and proposal rationale to see which guidance it applied. From the new workspace, inspect the result and search accounting with:
+Before the first device call, the launcher runs `knowledge_query.py discover --json` and saves the knowledge coverage in `.rsi/cannbot-query.json`. It sets `RSI_CANNBOT_SKILLS_ROOT` to the shared `cannbot-skills` directory in the kit for RSI and its Agents. Doctor checks the configured catalog skill and writes `.rsi/rerun-doctor.json`. During search, inspect the Agent's catalog calls and proposal rationale to see which guidance it applied. From the new workspace, use `show` to inspect the result. Run the separate analysis script to print the search usage report from the same local records.
 
 ```sh
-"$new_kit/runtime.example.sh" node "${ARSI_CHECKOUT:-$new_kit/cli}/dist/src/entries/cli/main.js" --plugin-dir "$new_kit/plugin" show "$(cat .rsi/rerun-id)" --operator-search-usage --checkpoint
+id=$(cat .rsi/rerun-id)
+entries="${ARSI_CHECKOUT:-$new_kit/cli}/dist/src/entries"
+"$new_kit/runtime.example.sh" node "$entries/cli/main.js" --plugin-dir "$new_kit/plugin" show "$id" --checkpoint
+"$new_kit/runtime.example.sh" node "$entries/operator-search-usage.js" "$id"
 ```

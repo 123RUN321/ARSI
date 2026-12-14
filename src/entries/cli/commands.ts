@@ -119,10 +119,6 @@ export async function runCommand(
       '--checkpoint',
       'Read committed partial output if the process did not save a terminal result',
     )
-    .option(
-      '--operator-search-usage',
-      'Include operator search call counts and timings',
-    )
     .action(showExperiment);
   program
     .command('cancel <experiment-id>')
@@ -321,12 +317,10 @@ export async function runCommand(
 
   function showExperiment(
     id: string,
-    options: { checkpoint?: boolean; operatorSearchUsage?: boolean },
+    options: { checkpoint?: boolean },
     command: Command,
   ): Promise<void> {
     return runJson(command, async ({ manager }) => {
-      let experiment;
-      let output;
       if (
         (await optionalFact(manager.facts, 'watchdog-startups', id)) &&
         !(await optionalFact(manager.facts, 'experiments', id))
@@ -334,27 +328,13 @@ export async function runCommand(
         const { ObservationQueries } = await import(
           '../../runtime/services/observation.js'
         );
-        experiment = await new ObservationQueries(
+        return new ObservationQueries(
           manager.facts,
           manager.artifacts,
           manager.directory,
         ).overview(id);
-      } else {
-        experiment = await manager.get(id, { checkpoint: options.checkpoint });
-        output = experiment.output;
       }
-      if (!options.operatorSearchUsage) return experiment;
-      const { readOperatorSearchUsage } = await import(
-        './run/operator-search-usage.js'
-      );
-      return {
-        ...experiment,
-        operatorSearchUsage: await readOperatorSearchUsage(
-          manager.facts,
-          id,
-          output,
-        ),
-      };
+      return manager.get(id, options);
     });
   }
 

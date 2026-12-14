@@ -150,7 +150,23 @@ Reserve two evaluation runs for delivery. After ranking candidates by device ker
 
 The output’s `delivery` object records the ranked candidate, both replay measurements and the decision. `bestCandidateRef` and `bestMeasurementRef` identify the delivered pair. `finalMeasurementRef` and `finalValidity` describe the ranked candidate’s replay.
 
-Use `arsi show <experiment-id> --operator-search-usage` to include an `operatorSearchUsage` report. `proposals` and `repairs` count logical search actions and the actions that created candidates. `agentCalls` separates generation and repair from diagnosis, summarization, Memory and Reflection. Each stage reports the number of Agent calls, distinct session IDs returned by the backend for that stage, calls without a returned session ID and the sum of known call durations. Device profiling calls and durations are reported under `profiles`. Each `metricsRounds` row reports how many top-level Policy calls have timing, their summed durations, and whether saved output or a checkpoint confirms the round was committed. The sum excludes idle gaps during resume and separately accounts for evolution calls in their own stages. A null duration or commitment value marks missing timing or checkpoint evidence. Stages may overlap in time. The report uses the current persisted receipts for each logical call, omits earlier superseded attempts and does not count internal model requests that the Agent did not record. OperatorBench charges each assessment, profile and full-call replay to the configured evaluation budget. Operation calls accumulate in `usage.operations`. The Dashboard shows the configured limit when the Recipe specifies `budget.operations`.
+OperatorBench charges each assessment, profile and full-call replay to the configured evaluation budget. Operation calls accumulate in `usage.operations`. The Dashboard shows the configured limit when the Recipe specifies `budget.operations`.
+
+## Inspect operator search usage
+
+Run the [analysis script](../../../src/entries/operator-search-usage.ts) from the experiment workspace. Set `ARSI_CHECKOUT` to the absolute path of a checkout built with `pnpm build`. Replace `operator-01` with your experiment ID. The first command shows the experiment result. The second reads the local `.rsi/` records and prints a separate JSON report with `id` and `operatorSearchUsage`. It needs no plugin directories.
+
+```sh
+arsi show operator-01 --checkpoint
+node "$ARSI_CHECKOUT/dist/src/entries/operator-search-usage.js" operator-01
+```
+
+- `proposals` and `repairs` count logical actions and how many created candidates.
+- `agentCalls` groups calls by generation, repair, diagnosis, summarization, Memory and Reflection. Each stage reports calls, distinct backend session IDs, calls without a session ID and the sum of known durations.
+- `profiles` reports device profiling calls and their recorded durations.
+- `metricsRounds` counts top-level Policy calls per round, including how many have timing, and sums their recorded durations. The script checks the saved output or checkpoint to determine whether each round was committed. A null duration or commitment value indicates missing evidence.
+
+Durations exclude idle gaps between runs. Stages can overlap, and evolution calls are counted separately. The script uses the current receipt for each logical call, excluding superseded attempts and internal model requests that the Agent did not record.
 
 ## Dashboard
 

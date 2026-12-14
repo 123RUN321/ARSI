@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -99,4 +100,30 @@ console.log('Installed operator Proposer: Triton-Ascend and Ascend C packaged de
     stdio: 'inherit',
     timeout: 60000,
   });
+  const report = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        join(
+          consumer,
+          'node_modules/arsi/dist/src/entries/operator-search-usage.js',
+        ),
+        'installed-ascendc-defaults',
+      ],
+      {
+        cwd: join(example, 'search-workspace'),
+        encoding: 'utf8',
+        timeout: 30000,
+      },
+    ),
+  );
+  assert.equal(report.id, 'installed-ascendc-defaults');
+  assert.deepEqual(report.operatorSearchUsage.proposals, {
+    calls: 1,
+    candidatesCreated: 1,
+  });
+  assert.equal(report.operatorSearchUsage.agentCalls.diagnosis.calls, 1);
+  console.log(
+    'Installed operator usage script reported the selected experiment.',
+  );
 }

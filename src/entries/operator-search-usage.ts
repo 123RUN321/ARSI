@@ -1,15 +1,18 @@
-import type {
-  FactStore,
-  JsonObject,
-  JsonValue,
-} from '../../../contracts/index.js';
-import { agentContract } from '../../../contracts/plugin-types/agent.js';
-import { memoryContract } from '../../../contracts/plugin-types/memory.js';
-import { operatorbenchContract } from '../../../contracts/plugin-types/operatorbench.js';
-import { operatorProposerContract } from '../../../contracts/plugin-types/proposer-operator.js';
-import { reflectionContract } from '../../../contracts/plugin-types/reflection.js';
-import { operatorSummarizerContract } from '../../../contracts/plugin-types/summarizer-operator.js';
-import { PolicyCheckpoints } from '../../../runtime/policy/checkpoint.js';
+import { resolve } from 'node:path';
+import {
+  agentContract,
+  memoryContract,
+  operatorbenchContract,
+  operatorProposerContract,
+  operatorSummarizerContract,
+  reflectionContract,
+  type FactStore,
+  type JsonObject,
+  type JsonValue,
+} from '../contracts/index.js';
+import { PolicyCheckpoints } from '../runtime/policy/checkpoint.js';
+import { FileFacts } from '../runtime/storage/index.js';
+import { optionalFact } from '../shared/optional-fact.js';
 
 const supportStages = {
   [operatorSummarizerContract.id]: 'summary',
@@ -111,8 +114,8 @@ function agentUsage() {
   };
 }
 
-export async function readOperatorSearchUsage(
-  facts: FactStore,
+async function readOperatorSearchUsage(
+  facts: FileFacts,
   experimentId: string,
   output?: JsonValue,
 ): Promise<JsonObject> {
@@ -135,8 +138,7 @@ export async function readOperatorSearchUsage(
   >();
   const parents = new Map<string, JsonObject>();
   const agents: JsonObject[] = [];
-  for await (const call of facts.scan?.('calls') ??
-    (await facts.list('calls'))) {
+  for await (const call of facts.scan('calls')) {
     if (call.experimentId !== experimentId) continue;
     if (call.contractId === agentContract.id) {
       agents.push(call);
@@ -224,4 +226,29 @@ export async function readOperatorSearchUsage(
       ]),
     ),
   };
+}
+
+async function main(args: string[]): Promise<void> {
+  const [id] = args;
+  if (args.length !== 1 || !id)
+    throw new Error('Usage: node operator-search-usage.js <experiment-id>');
+
+  const facts = new FileFacts(resolve('.rsi', 'facts'));
+  const experiment = await optionalFact(facts, 'experiments', id);
+  if (!experiment && !(await optionalFact(facts, 'watchdog-startups', id)))
+    throw new Error(`Experiment ${id} not found in this workspace`);
+
+  const operatorSearchUsage = await readOperatorSearchUsage(
+    facts,
+    id,
+    experiment?.output,
+  );
+  console.log(JSON.stringify({ id, operatorSearchUsage }, null, 2));
+}
+
+try {
+  await main(process.argv.slice(2));
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
 }
