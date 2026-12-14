@@ -1,4 +1,5 @@
 import { useOperatorSdkTestEnvironment } from '../fixtures/operator-sdk/environment.js';
+import { legacyOperatorbenchContract } from '../fixtures/operator-sdk/legacy-contract.js';
 import { prepareFixtureProfiler } from '../fixtures/operator-sdk/setup.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -1137,20 +1138,10 @@ test('budget failure delivers a materializable incumbent before its final assess
 
 test('the default operator contract still registers with a pre-recorded-ranking plugin', async (t) => {
   const f = await setup(t);
-  const contract = structuredClone(operatorbenchDefinition.contract);
-  for (const raw of [contract.input_schema, contract.output_schema]) {
-    const { oneOf } = object(raw);
-    assert.ok(Array.isArray(oneOf));
-    for (const branch of oneOf) {
-      const properties = object(object(branch).properties);
-      delete properties.pairedIncumbentMeasurementRef;
-      delete properties.recordedRanking;
-    }
-  }
   const unregister = f.registry.registerOperation({
     ...operatorbenchDefinition,
     id: 'evaluator.legacy-operator',
-    contract,
+    contract: legacyOperatorbenchContract,
   });
   t.after(unregister);
   const recipe = await Recipe.load(f.recipePath, f.registry);
