@@ -31,6 +31,8 @@ Policy 使用 `rsi.policy/v1`，与 `rsi.recipe/v1` 的 Recipe 配合使用。�
 
 模板可以读取已提交的状态和顶层步骤结果。尚未结束的步骤在这里为 `status: pending`，`output` 为 `null`。`status: unavailable` 的步骤同样以 `null` 表示输出，并保留 `reason`。条件为 false 时省略部分结果。正常完成仍使用 `output` 及其 Schema。
 
+策略依赖特定绑定配置时，可以通过可选的 `require.<name>.binding_schema` 声明对象 Schema。Recipe 组装时，系统在合并覆盖项、填充插件默认值并解析路径后，按这个 Schema 校验最终的 `{ plugin, config }`。例如，`policy.operator-search` 固定交付指标和优化方向，允许提高改进阈值。
+
 在 `defaults.bindings` 中，插件配置里标有 `x-rsi-path` 的资源路径可以用占据整个值的 `${{ ... }}` 表达式。Recipe 组装时，表达式可通过 `application.plugin` 和 `application.config` 读取已校验的 Application 绑定，并须返回路径字符串。默认相对路径以 Policy 目录为基准。Recipe 显式配置的路径优先，并以 Recipe 目录为基准。
 
 在 Reflection 文件中用 `targets.include` 授权编辑文件，用 `targets.parameters` 授权调整标量参数。两者可以单独使用，也可以同时使用。绑定名取自 `require`，字段必须已在对应绑定中配置。Recipe 可以替换整个文件。详见 [Reflection 使用指南](reflection_zh.md)。
@@ -49,6 +51,8 @@ Policy 使用 `rsi.policy/v1`，与 `rsi.recipe/v1` 的 Recipe 配合使用。�
 | `foreach`    | 逐项处理集合，可并行执行。             | `foreach` 填集合，`as` 命名当前项，`key` 提供稳定且唯一的标识，`steps` 填每项操作；`concurrency` 限制同时处理的项数，默认 1（串行执行）；`output` 返回每项结果。 |
 | `loop`       | 循环执行一组步骤。                     | `steps` 填循环内容，`maxIterations` 必填，结果为 0 到 100,000 的整数；可用 `while` 提前结束循环、用 `output` 定义返回值。                                        |
 | `control`    | 退出循环、跳过当前轮或终止流程。       | `control` 填 `break`、`continue` 或 `fail`；使用 `fail` 时还需填写 `reason`。                                                                                    |
+
+如果已记录的判定表明重试无效，可以在 `control: fail` 步骤中设置 `recoverable: false`。实验会按给定的失败原因终止，Watchdog 跳过本次诊断和自动重试。省略该字段时，沿用 Recipe 的恢复设置。
 
 Runtime 会在整个流程中执行 [Recipe 预算](configuration_zh.md#限制与预算)。
 

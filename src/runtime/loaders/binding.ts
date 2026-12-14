@@ -134,7 +134,7 @@ export class Binding {
     application?: BindingData,
   ): Binding {
     const defaults = object(policy.defaults.bindings ?? {});
-    return Binding.resolve({
+    const binding = Binding.resolve({
       name,
       required: policy.requirements[name]!,
       registry,
@@ -149,6 +149,13 @@ export class Binding {
         override: { declaration: provided[name], directory: recipeDirectory },
       }),
     });
+    if (Object.hasOwn(policy.bindingSchemas, name))
+      validate(
+        policy.bindingSchemas[name]!,
+        binding.toJSON(),
+        `Binding ${name}`,
+      );
+    return binding;
   }
 
   static resolve(options: ResolveBindingOptions): Binding {

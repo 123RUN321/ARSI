@@ -146,9 +146,11 @@ Runtime 恢复预算用量、当前生效的 Memory 快照、兼容的 Reflectio
 
 即使评测器省略 `format`，策略也按已校验的 Application 格式选择生成方式。使用 `application.kernel` 时必须显式设置 `application.config.format`。自定义 Application 未提供格式时，评测器须在基线评测中返回格式。格式无法确定或评测返回的格式有冲突时，搜索会停止。实验产生检查点后如需切换算子格式，请使用新的实验 ID。
 
-为交付预留两次评测。`policy.operator-search` 先按设备核耗时对候选排名，再用相同条件以 full-call 协议分别回放冻结的基线和排名第一的候选。默认选择器在候选通过精度检查、完整调用耗时均值（`fullCallMeanMs`）不高于基线时采纳候选。需要更大降幅时，设置 `bindings.deliverySelector.config.minRelativeImprovement`。候选较慢或精度不符时回退到基线。基础设施故障会使实验失败。交付决定产生前，部分结果指向基线，并在基线回放通过精度检查后引用该次测量。
+为 full-call 回放预留两次评测。`policy.operator-search` 在常规基线评测后立即回放冻结的基线。若精度检查失败，实验在搜索开始前终止，保留失败测量，不再将基线列为部分结果中的最佳候选。续跑会复用该判定，因此修复基线或回放适配器后，请使用新的实验 ID。搜索期间，部分结果指向基线及其已通过精度检查的回放测量。
 
-输出中的 `delivery` 记录排名第一的候选、两次回放的测量和交付决定。`bestCandidateRef` 和 `bestMeasurementRef` 指向交付的候选及其测量。`finalMeasurementRef` 和 `finalValidity` 描述排名第一的候选的回放结果。
+按设备核耗时对候选排名后，策略回放排名第一的候选，与已保存的基线回放结果比较。交付选择器在候选通过精度检查、完整调用耗时均值（`fullCallMeanMs`）不高于基线时采纳候选。需要更大降幅时，设置 `bindings.deliverySelector.config.minRelativeImprovement`。这是交付阶段唯一可调的设置。Recipe 不能更换交付选择器，也不能修改目标指标、优化方向、精度检查或平局规则。候选较慢或精度不符时回退到基线。基础设施故障会使实验失败。
+
+输出中的 `delivery` 记录排名第一的候选、两次回放的测量和交付决定。`bestCandidateRef` 和 `bestMeasurementRef` 指向交付的候选及其测量。`finalMeasurementRef` 和 `finalValidity` 描述排名第一的候选的回放结果。回退时，Dashboard 只将基线列为交付结果，并单独提供排名第一的候选的回放链接。
 
 OperatorBench 的常规评测、性能采样和完整调用回放均计入已配置的评测预算。操作调用次数在 `usage.operations` 中累计。Recipe 设置了 `budget.operations` 时，Dashboard 会显示该上限。
 

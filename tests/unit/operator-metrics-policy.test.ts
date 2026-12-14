@@ -640,7 +640,7 @@ test('unavailable AscendC exploration profiles leave the normal stop in effect',
   assert.equal(output.bestCandidateRef, 'baseline');
 });
 
-test('operator checkpoint keeps the selected fifth round after a slower sixth and distinguishes the final verdict', async () => {
+test('operator checkpoints keep the verified baseline until the delivery decision', async () => {
   const { partialAfter } = await run({
     values: [10, 10, 10, 10, 8, 9, 9],
     maxRounds: 7,
@@ -648,23 +648,20 @@ test('operator checkpoint keeps the selected fifth round after a slower sixth an
     invalidFinal: true,
   });
   assert.equal(partialAfter('steps/evaluate_baseline'), undefined);
-  const selected = {
+  const baseline = {
     bestCandidateRef: 'baseline',
-    bestMeasurementRef: 'm1',
+    bestMeasurementRef: 'full-call-baseline',
     finalMeasurementRef: null,
     finalDecisionRef: null,
     finalValidity: null,
   };
   assert.deepEqual(
     partialAfter('steps/metrics_loop/iteration-6/begin_round'),
-    selected,
+    baseline,
   );
   const measured = {
-    bestCandidateRef: 'baseline',
-    bestMeasurementRef: 'full-call-baseline',
+    ...baseline,
     finalMeasurementRef: 'full-call-c5',
-    finalDecisionRef: null,
-    finalValidity: null,
   };
   assert.deepEqual(partialAfter('steps/evaluate_final'), measured);
   assert.deepEqual(partialAfter('steps/check_final'), {
@@ -725,6 +722,13 @@ test('full-call delivery independently replays the initial baseline and ranked w
         replayValue,
         applicationFormat: format,
       });
+      assert.deepEqual(
+        calls
+          .filter((c) => c.binding === 'evaluator' || c.binding === 'proposer')
+          .slice(0, 3)
+          .map((c) => c.input.action),
+        ['evaluate', 'full-call', 'propose'],
+      );
       assert.deepEqual(
         calls
           .filter((c) => c.input.action === 'full-call')

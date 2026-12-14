@@ -9,9 +9,9 @@ rounds. `application.kernel` owns source workspaces, `proposer.operator` propose
 edits, `summarizer.operator` records each completed attempt, and the Recipe binds `evaluator.operatorbench` for evaluation.
 For both `evaluate` and `profile`, this RSI plugin calls the Evaluator SDK with
 benchmark `kernel` and solver `kernel-replay`, then records the result as an RSI Measurement.
-The delivery step replays the frozen baseline and the ranked winner with the
-`full-call` protocol; [task/replay.py](./task/replay.py) prepares the recorded
-call and verifies the returned output.
+The Policy runs a `full-call` replay of the frozen baseline before search and
+stops if precision checks fail. It replays the ranked winner after search.
+[task/replay.py](./task/replay.py) prepares the recorded call and verifies the returned output.
 
 The task takes an FP16 tensor of shape `[381, 51200]` and returns a contiguous,
 independently stored FP16 tensor of shape `[381, 80, 80, 8]`, preserving the input.

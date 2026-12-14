@@ -5,6 +5,7 @@ import { configureSync } from '@logtape/logtape';
 import { createRuntime } from '../context.js';
 import { registerWorkerWatchdog } from '../builtins.js';
 import { workerAttempt } from '../manager/index.js';
+import { TerminalPolicyError } from '../policy/steps.js';
 import { optionalFact } from '../../shared/optional-fact.js';
 import { errorText, redactConfiguration } from '../../shared/errors.js';
 import { string } from '../../shared/json.js';
@@ -251,7 +252,11 @@ process.once('message', async (request: WorkerRequest) => {
     } catch (error) {
       // A fatal call can cancel the business signal before its next admission.
       // Inspect it after cleanup, while this worker and its runtime still exist.
-      if (terminal === 'failed' && !controller.signal.aborted) {
+      if (
+        terminal === 'failed' &&
+        !controller.signal.aborted &&
+        !(error instanceof TerminalPolicyError)
+      ) {
         const record = await runtime.manager.get(request.id);
         await dispatch.failed(
           errorText(error),

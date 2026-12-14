@@ -888,7 +888,7 @@ test('independent timing instability retains the generated candidate and complet
       `const countPath = ${JSON.stringify(counter)};
 const count = Number(await readFile(countPath, 'utf8'));
 await writeFile(countPath, String(count + 1));
-const latency = count === 2 ? 10 : Number(`,
+const latency = Number(`,
     ),
   );
   const experiment = await f.manager.run(f.recipePath, {
@@ -922,6 +922,54 @@ test('SDK infrastructure failure stops static search without being treated as a 
   );
 });
 
+test('a failed baseline full-call precision check stops before search and stays failed on resume', async (t) => {
+  const f = await setup(t, { format: 'ascendc' });
+  const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
+  delete recipe.watchdog;
+  object(recipe.bindings).agent = {
+    plugin: 'agent.codex',
+    config: {
+      executable: join(process.cwd(), 'tests/fixtures/watchdog/codex.cjs'),
+    },
+  };
+  await writeFile(f.recipePath, stringify(recipe));
+  await writeFile(
+    join(f.root, 'example/baseline/input.py'),
+    operatorFixtureSource('fixture:latency=10 fixture:full-incorrect'),
+  );
+  const id = 'baseline-replay-incorrect';
+  for (const resume of [false, true]) {
+    await assert.rejects(
+      f.manager.run(f.recipePath, { id, resume }),
+      /baseline full-call replay failed precision/i,
+    );
+    const record = await f.manager.get(id);
+    assert.equal(record.status, 'failed');
+    assert.equal(record.partialOutput, undefined);
+    assert.equal(record.output, undefined);
+    assert.equal(object(record.usage).evaluationRuns, 2);
+  }
+  assert.deepEqual(await f.manager.facts.list('watchdog'), []);
+  const calls = await f.manager.facts.list('calls');
+  assert.ok(!calls.some((call) => call.bindingId === 'proposer'));
+  const replays = calls.filter(
+    (call) =>
+      call.bindingId === 'evaluator' &&
+      object(call.input).action === 'full-call',
+  );
+  assert.equal(replays.length, 1);
+  const replay = object(replays[0]!.output);
+  assert.equal(replay.precisionPassed, false);
+  const measurement = await f.manager.facts.read(
+    'measurements',
+    string(replay.measurementRef),
+  );
+  assert.equal(
+    object(object(measurement.metrics).fullCallMeanMs).status,
+    'unavailable',
+  );
+});
+
 test('Manager stops operator search at the shared evaluation budget and releases acquired instances', async (t) => {
   const f = await setup(t, {
     markers: ['fixture:latency=8'],
@@ -935,6 +983,7 @@ test('Manager stops operator search at the shared evaluation budget and releases
   const experiment = await f.manager.get(id);
   assert.equal(experiment.status, 'failed');
   assert.equal(object(experiment.usage).evaluationRuns, 1);
+  assert.equal(f.requests.length, 0);
   const instances = await f.manager.facts.list('instances');
   assert.ok(instances.length > 0);
   assert.ok(instances.every((instance) => instance.status === 'released'));
@@ -979,7 +1028,7 @@ test('Manager stops operator search at the shared evaluation budget and releases
 test('budget failure delivers a materializable incumbent before its final assessment', async (t) => {
   const f = await setup(t, {
     markers: ['fixture:latency=8'],
-    budget: { evaluationRuns: 2 },
+    budget: { evaluationRuns: 3 },
   });
   const id = 'before-final';
   await assert.rejects(f.manager.run(f.recipePath, { id }), /budget/i);
@@ -1029,6 +1078,10 @@ test('budget failure delivers a materializable incumbent before its final assess
   );
   assert.equal(candidate.parentRef, null);
   assert.equal(measurement.candidateRef, candidate.ref);
+  assert.equal(
+    object(object(measurement.metrics).fullCallMeanMs).status,
+    'available',
+  );
   const exported = join(f.root, 'export');
   await f.manager.artifacts.materialize(
     string(candidate.artifactRef),
@@ -1353,3 +1406,37 @@ for (const unknown of [false, true]) {
     assert.equal(summaries, 1);
   });
 }
+
+test('operator delivery protects the full-call comparison across Recipe overrides', async (t) => {
+  const f = await setup(t, {
+    markers: ['fixture:latency=8 fixture:full-call=9'],
+    maxAttempts: 1,
+  });
+  const raw = object(parse(await readFile(f.recipePath, 'utf8')));
+  const bindings = object(raw.bindings);
+  const load = () =>
+    Recipe.fromJSON(raw, f.registry, { sourcePath: f.recipePath });
+  const invalid: JsonObject[] = [
+    { direction: 'maximize' },
+    { metric: 'candidateValid' },
+    { constraints: [] },
+    { itemId: 'fixed' },
+    { statistic: 'p99' },
+    { tieBreak: 'retain-incumbent' },
+  ];
+  for (const config of invalid) {
+    bindings.deliverySelector = { config };
+    await assert.rejects(load(), /deliverySelector/);
+  }
+  bindings.deliverySelector = { plugin: 'selector.inference' };
+  await assert.rejects(load(), /deliverySelector.*plugin/);
+  bindings.deliverySelector = { config: { minRelativeImprovement: 0.15 } };
+  await writeFile(f.recipePath, stringify(raw));
+  const record = await f.manager.run(f.recipePath, { id: 'strict-delivery' });
+  const output = object(record.output);
+  assert.equal(object(output.delivery).accepted, false);
+  assert.equal(
+    output.bestCandidateRef,
+    object(record.application).initialCandidateRef,
+  );
+});

@@ -4,6 +4,8 @@ English | [简体中文](watchdog_zh.md) · [Getting started](../getting-started
 
 Watchdog is on by default for CLI and SDK runs. If a step fails, the outcome of a request is unknown, or the experiment process exits unexpectedly, Watchdog asks an Agent to check the available results and decide whether the experiment can continue, should retry, or needs your help.
 
+A Policy can mark a conclusive failure with [`recoverable: false`](writing-policies.md#step-types). Watchdog skips diagnosis and retry for that failure. For example, operator search stops if the frozen baseline fails its full-call precision check.
+
 ## Choose a recovery mode
 
 Set `watchdog` at the top level of the Recipe.

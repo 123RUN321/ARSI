@@ -8,7 +8,7 @@
 `summarizer.operator` 记录每次尝试的结果，
 Recipe 将评测绑定到 RSI 插件 `evaluator.operatorbench`。该插件处理 `evaluate` 和 `profile`
 时，都通过 Evaluator SDK 调用 `kernel` benchmark 和 `kernel-replay` solver，并将结果记录为 RSI Measurement。
-交付阶段用 `full-call` 协议回放冻结基线和排名第一的候选；
+策略在搜索前用 `full-call` 协议回放冻结基线，若精度检查失败则终止实验。搜索结束后再回放排名第一的候选。
 [task/replay.py](./task/replay.py) 准备录制调用并校验返回结果。
 
 任务接收形状为 `[381, 51200]` 的 FP16 张量，返回形状为 `[381, 80, 80, 8]`、
