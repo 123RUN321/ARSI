@@ -1225,6 +1225,41 @@ for (const enabled of [false, true]) {
   });
 }
 
+test('recorded delivery rejects a changed protocol before charging and resumes with the original one', async (t) => {
+  const f = await setup(t, {
+    format: 'ascendc',
+    maxAttempts: 1,
+    markers: ['fixture:latency=8 fixture:full-call=11 fixture:control=12'],
+    budget: { evaluationRuns: 3 },
+  });
+  const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
+  const evaluator = object(object(object(recipe.bindings).evaluator).config);
+  object(evaluator.task).recordedRanking = true;
+  const timing = object(object(evaluator.benchmark).config);
+  const id = 'resume-paired-delivery';
+  timing.repeat = 20;
+  await writeFile(f.recipePath, stringify(recipe));
+  await assert.rejects(
+    f.manager.run(f.recipePath, { id }),
+    /Budget exceeded: evaluationRuns/,
+  );
+  const measured = await f.manager.facts.list('measurements');
+  assert.equal(measured.length, 3);
+  object(recipe.budget).evaluationRuns = 4;
+  const resume = async (repeat: number) => {
+    timing.repeat = repeat;
+    await writeFile(f.recipePath, stringify(recipe));
+    return f.manager.run(f.recipePath, { id, resume: true });
+  };
+  await assert.rejects(resume(21), /Paired incumbent .*mismatch/);
+  assert.equal(object((await f.manager.get(id)).usage).evaluationRuns, 3);
+  assert.deepEqual(await f.manager.facts.list('measurements'), measured);
+  const resumed = await resume(20);
+  assert.equal(resumed.status, 'succeeded');
+  assert.equal(object(resumed.usage).evaluationRuns, 4);
+  assert.equal(object(object(resumed.output).delivery).accepted, true);
+});
+
 test('recorded repairs compare with the current incumbent and deliver against the frozen baseline', async (t) => {
   const f = await setup(t, {
     format: 'ascendc',

@@ -311,6 +311,7 @@ export function adaptSdkResult(
       contract: prepared.contract,
       protocol: assessment.effectiveProtocol,
       ...(recorded && {
+        operation: 'evaluate',
         recordedProtocol: recorded.protocol,
         profileLayouts: prepared.recorded?.profileLayouts ?? false,
       }),

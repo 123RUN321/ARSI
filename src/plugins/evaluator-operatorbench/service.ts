@@ -45,7 +45,13 @@ import {
 } from '../shared/evaluator-adapter/configuration.js';
 import { plain } from '../shared/evaluator-adapter/data.js';
 import { adaptSdkResult, type SdkOperatorResult } from './result.js';
-import { profileConditions, readProfileAssessment } from './conditions.js';
+import {
+  assertPairedConditions,
+  type PairedIdentity,
+  profileConditions,
+  readProfileAssessment,
+  timingRequest,
+} from './conditions.js';
 import { recordSdkMeasurement } from './measurement.js';
 import { checkRecordedTask, type OperatorbenchConfig } from './schema.js';
 import { cleanupEvaluatorBinding } from '../shared/evaluator-adapter/cleanup.js';
@@ -104,18 +110,19 @@ export async function createOperatorbench(
         throw new Error(
           'Operator SDK build changed after loading; start a new experiment',
         );
+      const identity = {
+        taskDigest,
+        sdkBuildDigest,
+        adapterDigest,
+        caseId: selected.id,
+        seed: selected.seed,
+      };
       const assessment =
         input.action === 'profile'
           ? await readProfileAssessment(
               input.assessmentMeasurementRef,
               input.candidateRef,
-              {
-                taskDigest,
-                sdkBuildDigest,
-                adapterDigest,
-                caseId: selected.id,
-                seed: selected.seed,
-              },
+              identity,
               context,
             )
           : null;
@@ -123,17 +130,26 @@ export async function createOperatorbench(
       const task = await loadOperatorTask(taskDirectory);
       if (task.taskDigest !== taskDigest)
         throw new Error('Operator task changed after loading');
+      const timing = config.task.recordedRanking
+        ? timingRequest(evaluationConfig.benchmark)
+        : undefined;
+      const profileLayouts =
+        input.action === 'evaluate' && config.task.profileLayouts === true;
       const recorded =
-        config.task.recordedRanking && input.action !== 'profile'
+        timing && input.action !== 'profile'
           ? {
-              profileLayouts:
-                input.action === 'evaluate' &&
-                config.task.profileLayouts === true,
+              timingRequest: timing,
+              profileLayouts,
               ...(input.pairedIncumbentMeasurementRef && {
                 incumbent: await loadIncumbent(
                   input.pairedIncumbentMeasurementRef,
                   context,
-                  taskDigest,
+                  {
+                    ...identity,
+                    action: input.action,
+                    timingRequest: timing,
+                    profileLayouts,
+                  },
                 ),
               }),
             }
@@ -226,6 +242,8 @@ export async function createOperatorbench(
                 ));
             }
             result = adaptSdkResult(native, prepared);
+            if (recorded && result.conditions)
+              result.conditions.timingRequest = recorded.timingRequest;
             if (assessment && result.status === 'completed')
               result.conditions = profileConditions(result, assessment);
           } catch (error) {
@@ -311,7 +329,7 @@ export async function createOperatorbench(
 async function loadIncumbent(
   ref: string,
   context: RuntimeContext,
-  taskDigest: string,
+  identity: PairedIdentity,
 ) {
   const existing = await context.readMeasurement(ref);
   const candidate = await readOperatorCandidate(
@@ -324,8 +342,8 @@ async function loadIncumbent(
     'conditions',
     context,
   );
+  assertPairedConditions(conditions, identity);
   if (
-    conditions.taskDigest !== taskDigest ||
     measurement.coverage !== 'complete' ||
     operatorScalar(measurement, 'candidateValid') !== 1
   )

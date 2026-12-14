@@ -781,4 +781,102 @@ setInterval(() => {}, 1000);
   await invalid.dispose();
   await profileOperation.dispose();
   await operation.dispose();
+
+  await t.test(
+    'paired controls must match before acquiring or charging for a candidate',
+    async (t) => {
+      const taskPath = join(taskDirectory, 'task.json');
+      const task = object(JSON.parse(await readFile(taskPath, 'utf8')));
+      await writeFile(
+        taskPath,
+        JSON.stringify({ ...task, replay: 'replay.py' }),
+      );
+      await writeFile(
+        join(taskDirectory, 'replay.py'),
+        '# Synthetic device adapter\n',
+      );
+      const paired = await createOperatorbench(
+        {
+          ...config,
+          task: { directory: taskDirectory, recordedRanking: true },
+        },
+        context,
+      );
+      t.after(() => paired.dispose());
+      const baseline = await paired.execute(
+        input,
+        context.extend({
+          directory: join(directory, 'recorded'),
+          withInstance: (ref, capability, use) =>
+            context.withInstance(ref, capability, (execution) =>
+              use({ ...execution, format: 'ascendc' }),
+            ),
+        }),
+      );
+      const ref = baseline.measurementRef;
+      const control: JsonObject = { ...recorded.at(-1), ref };
+      const artifactRef = await artifacts.capture(sourceDirectory);
+      const guard = context.extend({
+        async readCandidate(ref) {
+          return {
+            ref,
+            artifactRef,
+            experimentId: context.experimentId,
+            parentRef: null,
+          };
+        },
+        async readMeasurement() {
+          return control;
+        },
+        async withInstance() {
+          throw new Error('Unexpected candidate acquisition');
+        },
+      });
+      const before = charges;
+      const request = {
+        ...input,
+        candidateRef: 'candidate:next',
+        pairedIncumbentMeasurementRef: ref,
+      };
+      await assert.rejects(
+        paired.execute({ ...request, caseIds: ['alternate'] }, guard),
+        /Paired incumbent case or seed mismatch/,
+      );
+      await assert.rejects(
+        paired.execute({ ...request, action: 'full-call' }, guard),
+        /Paired incumbent action mismatch/,
+      );
+      const conditions = object(control.conditions);
+      const original = object(
+        await artifacts.readJson(String(conditions.artifactRef)),
+      );
+      const evaluation = object(original.evaluation);
+      const replay = object(evaluation.recordedProtocol);
+      for (const [change, reason] of [
+        [{ recordedProtocol: { ...replay, seed: 7 } }, /case or seed mismatch/],
+        [{ profileLayouts: true }, /layout.*mismatch/],
+        [
+          { recordedProtocol: { ...replay, warmup: 9 } },
+          /timing protocol mismatch/,
+        ],
+      ] as const) {
+        conditions.artifactRef = await artifacts.putJson({
+          ...original,
+          evaluation: { ...evaluation, ...change },
+        });
+        await assert.rejects(paired.execute(request, guard), reason);
+      }
+      for (const field of ['adapterDigest', 'sdkBuildDigest']) {
+        conditions.artifactRef = await artifacts.putJson({
+          ...original,
+          [field]: '0'.repeat(64),
+        });
+        await assert.rejects(
+          paired.execute(request, guard),
+          /Paired incumbent .*build mismatch/,
+        );
+      }
+      assert.equal(charges, before);
+    },
+  );
 });

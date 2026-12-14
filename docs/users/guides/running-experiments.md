@@ -154,7 +154,7 @@ With `bindings.evaluator.config.task.recordedRanking: true`, the initial baselin
 
 The selector reports the measured control in `incumbentValue`. On rejection, `selectedValue` follows the retained measurement reference.
 
-Keep `recordedRanking` and `profileLayouts` fixed when resuming an experiment. Start a new ID to change either mode. Use the original SDK and adapter builds to compare against saved measurements. The selector rejects comparisons across incompatible builds.
+Keep `recordedRanking` and `profileLayouts` fixed when resuming an experiment. Start a new ID to change either mode. For paired comparisons, keep the original case, seed, timing settings, SDK and adapter builds. The recorded evaluator checks the control before acquiring the candidate or charging another evaluation. If a check fails, restore the original settings and builds before resuming.
 
 The output’s `delivery` object records the ranked candidate, both replay measurements and the decision. `bestCandidateRef` and `bestMeasurementRef` identify the delivered pair. `finalMeasurementRef` and `finalValidity` describe the ranked candidate’s replay. When the baseline wins, the Dashboard shows only the baseline as delivered and links the ranked candidate’s replay separately.
 

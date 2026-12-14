@@ -154,7 +154,7 @@ Runtime 恢复预算用量、当前生效的 Memory 快照、兼容的 Reflectio
 
 选择器的 `incumbentValue` 记录本次对照实测值。候选未通过时，`selectedValue` 与保留的测量引用一致。
 
-续跑时保持 `recordedRanking` 和 `profileLayouts` 不变。切换任一选项时请使用新的实验 ID。若需与已有测量比较，请沿用原 SDK 和适配器构建版本。选择器会拒绝跨不兼容版本的比较。
+续跑时保持 `recordedRanking` 和 `profileLayouts` 不变。切换任一选项时请使用新的实验 ID。配对比较时请沿用原用例、种子、计时参数以及 SDK 和适配器构建版本。录制评测器会在申请候选实例和扣减评测预算前检查对照测量。若检查失败，请先恢复原配置和构建版本再续跑。
 
 输出中的 `delivery` 记录排名第一的候选、两次回放的测量和交付决定。`bestCandidateRef` 和 `bestMeasurementRef` 指向交付的候选及其测量。`finalMeasurementRef` 和 `finalValidity` 描述排名第一的候选的回放结果。回退时，Dashboard 只将基线列为交付结果，并单独提供排名第一的候选的回放链接。
 
