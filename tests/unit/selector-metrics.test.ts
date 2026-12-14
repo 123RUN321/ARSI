@@ -926,9 +926,8 @@ test('recorded ranking compares against the paired control and rejects a stale c
   }
 });
 
-test('paired rejection reports the retained measurement value and keeps the live control for comparison', async () => {
+async function pairedSelectionFixture(metric: string) {
   const f = await selectionFixture();
-  const metric = 'fullCallMeanMs';
   const definitionRef = await f.put({
     id: metric,
     description: metric,
@@ -938,10 +937,6 @@ test('paired rejection reports the retained measurement value and keeps the live
     aggregation: 'mean',
     mapping: metric,
   });
-  const metrics = (value: number) => ({
-    candidateValid: f.validity(1),
-    [metric]: { ...f.validity(value), definitionRef },
-  });
   const pair = await f.put({
     metric,
     measurementRef: 'before',
@@ -949,11 +944,71 @@ test('paired rejection reports the retained measurement value and keeps the live
     controlSamples: [11, 13],
     candidateSamples: [10, 12],
   });
-  f.measured('before', undefined, 1, { metrics: metrics(10) });
-  f.measured('after', undefined, 1, {
-    metrics: metrics(11),
-    extensions: [typedArtifact(pairedScalarId, pairedScalarSchema, pair)],
-  });
+  for (const [ref, value] of [
+    ['before', 10],
+    ['after', 11],
+  ] as const) {
+    const metrics = {
+      candidateValid: f.validity(1),
+      [metric]: { ...f.validity(value), definitionRef },
+    };
+    const itemsRef = await f.put({
+      schemaVersion: 'rsi.measurement-items/v1',
+      items: [
+        {
+          id: 'fixed',
+          subject: { kind: 'operator-case', id: 'fixed', parameters: null },
+          status: 'succeeded',
+          coverage: 'complete',
+          comparisonKey: 'fixed-task',
+          metrics,
+          evaluation: null,
+          evidenceIndexRef: f.metadata.artifactRef,
+          details: f.metadata,
+        },
+      ],
+    });
+    f.measured(ref, undefined, 1, {
+      metrics,
+      itemsRef,
+      extensions:
+        ref === 'after'
+          ? [typedArtifact(pairedScalarId, pairedScalarSchema, pair)]
+          : [],
+    });
+  }
+  return f;
+}
+
+test('a recorded case selector cannot silently compare against historical timing', async () => {
+  const metric = 'latencyMeanMs';
+  const f = await pairedSelectionFixture(metric);
+  const selector = await metricSelectorDefinition.create(
+    {
+      metric,
+      itemId: 'fixed',
+      direction: 'minimize',
+      minRelativeImprovement: 0.02,
+      ...correctness,
+    },
+    f.services,
+  );
+  try {
+    await assert.rejects(
+      selector.execute(
+        { incumbentMeasurementRef: 'before', candidateMeasurementRef: 'after' },
+        f.services,
+      ),
+      /paired timing.*itemId/i,
+    );
+  } finally {
+    await selector.dispose();
+  }
+});
+
+test('paired rejection reports the retained measurement value and keeps the live control for comparison', async () => {
+  const metric = 'fullCallMeanMs';
+  const f = await pairedSelectionFixture(metric);
   const selector = await metricSelectorDefinition.create(
     {
       metric,

@@ -331,10 +331,9 @@ export async function createMetricSelection(
         objective = { ...incumbent, after: null };
       }
       // A paired control sets the cutoff. Rejection retains the original measurement.
-      const control =
-        eligible && itemId === undefined && statistic === undefined
-          ? await pairedBaseline(context, before, after, metric)
-          : undefined;
+      const control = eligible
+        ? await pairedBaseline(context, before, after, metric, itemId)
+        : undefined;
       const incumbentValue = control ?? objective.before;
       if (config.minRelativeImprovement > 0 && incumbentValue <= 0)
         throw new Error(

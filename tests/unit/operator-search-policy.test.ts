@@ -1152,6 +1152,19 @@ test('the default operator contract still registers with a pre-recorded-ranking 
   );
 });
 
+test('recorded search rejects itemId before running the first evaluation', async (t) => {
+  const f = await setup(t, { format: 'ascendc' });
+  const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
+  const bindings = object(recipe.bindings);
+  const evaluator = object(object(bindings.evaluator).config);
+  object(object(bindings.selector).config).itemId = 'fixed';
+  const load = () =>
+    Recipe.fromJSON(recipe, f.registry, { sourcePath: f.recipePath });
+  await load();
+  object(evaluator.task).recordedRanking = true;
+  await assert.rejects(load(), /selector.config.itemId/);
+});
+
 test('recorded ranking rejects an explicit null diagnostic switch', async (t) => {
   const f = await setup(t, { format: 'ascendc' });
   const recipe = object(parse(await readFile(f.recipePath, 'utf8')));

@@ -26,6 +26,7 @@ export async function pairedBaseline(
   before: JsonObject,
   after: JsonObject,
   metric: string,
+  itemId?: string,
 ): Promise<number | undefined> {
   if (before.ref === after.ref || !Array.isArray(after.extensions)) return;
   const matches = after.extensions
@@ -44,6 +45,11 @@ export async function pairedBaseline(
   );
   validate(pairedScalarSchema, pair, 'Paired scalar');
   if (pair.metric !== metric) return;
+  // The pair identifies a complete measurement and carries no per-item samples.
+  if (itemId !== undefined)
+    throw new Error(
+      'Paired timing requires measurement scope. Remove itemId from the selector.',
+    );
   const control = pair.controlSamples as number[];
   const candidate = pair.candidateSamples as number[];
   if (

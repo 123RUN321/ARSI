@@ -77,7 +77,7 @@ Application 根据初始内容创建候选版本，检查并提交修改，并�
 
 启动前先运行 Doctor。录制计时需要 SDK 导出 `parseKernelRecordedTiming`。开启录制排名后，`policy.operator-search` 绑定 `evaluator.operatorbench-recorded` 和 `contract.operatorbench-recorded`。默认情况下，`evaluator.operatorbench` 和第三方插件仍使用原有的 `contract.operatorbench` 请求与响应格式。
 
-搜索时用 `selector.metric` 最小化 `latencyMeanMs`，并设置 `candidateValid` 前置条件。交付沿用固定规则。如需两个阶段的耗时降幅都严格超过 2%，分别在 `bindings.selector.config` 和 `bindings.deliverySelector.config` 下设置 `minRelativeImprovement: 0.02`，保留原有交付平局规则。每次评测交错运行两个版本，会增加设备工作量。
+搜索时用 `selector.metric` 最小化 `latencyMeanMs`，并设置 `candidateValid` 前置条件。配对样本覆盖完整测量，请省略 `bindings.selector.config.itemId`。交付沿用固定规则。如需两个阶段的耗时降幅都严格超过 2%，分别在 `bindings.selector.config` 和 `bindings.deliverySelector.config` 下设置 `minRelativeImprovement: 0.02`，保留原有交付平局规则。每次评测交错运行两个版本，会增加设备工作量。
 
 可额外启用同一任务下的 `profileLayouts`。适配器须提供 `layout_key(problem, invocation_id)`。每组首条调用提供频次、复位、提交和设备耗时等诊断信息。布局分组不改变全量计时顺序和频次，诊断值不能替代硬件指标引用。
 

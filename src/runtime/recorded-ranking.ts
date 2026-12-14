@@ -16,6 +16,14 @@ export function prepareRecordedRanking(
     return;
   const task = object(object(evaluator.config ?? {}).task ?? {});
   if (task.recordedRanking !== true) return;
+  const selector = object(bindings.selector ?? {});
+  if (
+    selector.plugin === 'selector.metric' &&
+    object(selector.config ?? {}).itemId !== undefined
+  )
+    throw new Error(
+      'Recorded ranking compares the entire workload. Remove bindings.selector.config.itemId.',
+    );
   const defaults = object(object(object(policy.defaults).bindings).evaluator);
   defaults.plugin = 'evaluator.operatorbench-recorded';
   evaluator.plugin = defaults.plugin;

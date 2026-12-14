@@ -77,7 +77,7 @@ For a single-file Ascend C task, enable `bindings.evaluator.config.task.recorded
 
 Run Doctor before starting. Recorded ranking requires an SDK that exports `parseKernelRecordedTiming`. When you enable recorded ranking, `policy.operator-search` binds `evaluator.operatorbench-recorded` with `contract.operatorbench-recorded`. By default, `evaluator.operatorbench` and third-party plugins keep the original `contract.operatorbench` request and response schemas.
 
-For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
+For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Omit `bindings.selector.config.itemId` because the paired samples cover the entire measurement. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
 
 Optionally enable `profileLayouts` on the same task and implement `layout_key(problem, invocation_id)`. The first call of each group provides diagnostic reset, submission and device times alongside group frequency. Grouping preserves order and multiplicity for full workload ranking. Diagnostic aggregates cannot serve as hardware counter citations.
 
