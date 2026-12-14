@@ -14,7 +14,6 @@ This operator adds a broadcast bias and applies GELU. [replay.py](replay.py) rep
 policy:
   config:
     metricsEnabled: true
-    maxExplorationProfiles: 1
 bindings:
   proposer:
     config:
@@ -24,7 +23,7 @@ bindings:
         - ./cannbot-skills/community/ops/ascendc-evolution-strategies
 ```
 
-The built-in prompts consult the mounted skills for compatible work splits, DMA transfers, UB allocations and pipeline choices. The optional exploration allowance collects one additional profile for a precision-valid candidate that is more than 5% slower than the incumbent. That evidence can guide a later round while ordinary selection continues from the incumbent.
+The built-in prompts consult the mounted skills for compatible work splits, DMA transfers, UB allocations and pipeline choices. When another metrics round remains, the search profiles each distinct candidate that passes correctness checks, even if it is more than 5% slower than the incumbent. The next proposal can use that feedback while starting from the incumbent.
 
 Run `arsi doctor recipe.yaml` and then `arsi run recipe.yaml` from the prepared workspace.
 

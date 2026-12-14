@@ -241,7 +241,7 @@ Evaluator 绑定仍要求 `contract.inferencebench`，selector 要求
 
 如果还有下一轮指标搜索，策略会为每个通过正确性校验、未达到采纳阈值且耗时不超过当前最优 1.05 倍的不同候选采集一次性能数据。每次采集都计入已配置的实验评测预算。
 
-对启用了指标搜索的 Ascend C 算子，可设置 `policy.config.maxExplorationProfiles`，为通过正确性校验但比当前最优慢超过 5% 的候选预留额外 profiling 次数，默认 0。第一轮指标提案可以参考一份已 profiling 的未采纳静态候选的源码和 profiling 反馈，并以当前最优的测量作为比较基线。指标轮自身的探索 profiling 成功后，可将无收益早停延后一轮，让下一轮提案使用该候选的源码、profiling 反馈和最近历史。后续提案仍从当前最优版本出发，并受 `maxRounds` 限制。常规选版阈值和最终完整调用验收继续生效。
+对以耗时为目标的 Ascend C 搜索，如果还有下一轮指标搜索，策略也会为每个通过正确性校验、比当前最优慢超过 5% 的不同候选采集一次性能数据。第一轮指标提案可以参考一个符合该条件的静态候选。指标轮中这类候选采样成功后，策略可以将无提升早停推迟一轮。下一轮提案仍从当前最优版本出发，并可参考该候选的源码和采样结果。用 `maxRounds` 限制指标轮数，用 `budget.evaluationRuns` 限制整个实验的评测调用次数。常规选版阈值和最终完整调用验收继续生效。
 
 实验预算耗尽时，Runtime 会记录 `stopReason: budget-exhausted`，并用 `budgetMetric` 标明触及的上限。Runtime 在 `usage.operations` 中记录操作调用次数。设置 `budget.operations` 可限制整个实验的操作调用次数。省略时仍统计次数，不设上限。使用 `arsi show <experiment-id>` 查看记录。如果能用最近一次已保存的检查点计算并验证 Policy 输出，记录还会包含 `partialOutput`。对于 `policy.parameter-agent`，部分结果会保留已有的当前最优候选和测量，即使 `candidateFeasible` 为 false。实际停止原因以实验记录顶层的 `stopReason` 为准。
 

@@ -126,9 +126,6 @@ properties:
     minLength: 1
   nearMissRatio:
     type: [number, 'null']
-  explorationProfiles:
-    type: integer
-    minimum: 0
   staticExploration:
     anyOf:
       - type: object
@@ -229,7 +226,6 @@ required:
   - latencyObjective
   - candidateDiagnosticMeasurementRef
   - nearMissRatio
-  - explorationProfiles
   - staticExploration
   - explorationFeedback
   - useExplorationFeedback

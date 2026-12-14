@@ -14,7 +14,6 @@
 policy:
   config:
     metricsEnabled: true
-    maxExplorationProfiles: 1
 bindings:
   proposer:
     config:
@@ -24,7 +23,7 @@ bindings:
         - ./cannbot-skills/community/ops/ascendc-evolution-strategies
 ```
 
-内置提示词会查阅已加载的技能，为工作划分、DMA 搬运、UB 分配和流水线选择提供参考。可选的探索额度允许为一个通过精度校验、但比在任版本慢超过 5% 的候选额外采集 profile。后续轮次可使用这份证据，常规选择仍从在任版本继续。
+内置提示词会查阅已加载的技能，为工作划分、DMA 搬运、UB 分配和流水线选择提供参考。如果还有下一轮指标搜索，策略会为每个通过正确性校验的不同候选采集性能数据，即使它比当前最优慢超过 5%。下一轮提案仍从当前最优版本出发，并可参考这些采样结果。
 
 在准备好的工作目录依次运行 `arsi doctor recipe.yaml` 和 `arsi run recipe.yaml`。
 

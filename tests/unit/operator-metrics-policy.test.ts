@@ -17,7 +17,6 @@ async function run(
     values?: Array<number | null>;
     candidateRefs?: string[];
     maxRounds?: number;
-    maxExplorationProfiles?: number;
     staticCandidateValue?: number;
     repeatStaticCandidateValue?: number;
     selectorMetric?: string;
@@ -246,9 +245,6 @@ async function run(
     metricsEnabled: true,
     maxRounds: options.maxRounds ?? 10,
     maxNoImprovement: options.maxNoImprovement ?? 5,
-    ...(options.maxExplorationProfiles === undefined
-      ? {}
-      : { maxExplorationProfiles: options.maxExplorationProfiles }),
     ...(options.maxConsecutiveNoChange === undefined
       ? {}
       : { maxConsecutiveNoChange: options.maxConsecutiveNoChange }),
@@ -493,19 +489,18 @@ test('each distinct near miss gets diagnostics while the next round keeps its in
   assert.equal(next?.input.historyRef, 'h1');
 });
 
-test('AscendC exploration profiles a slower candidate and gives its measured feedback one more round', async () => {
+test('Ascend C profiles each slower candidate with a following round and keeps the incumbent', async () => {
   const { output, calls } = await run({
-    values: [15, 14],
+    values: [15, 14, 13],
     applicationFormat: 'ascendc',
-    maxRounds: 4,
+    maxRounds: 3,
     maxNoImprovement: 1,
-    maxExplorationProfiles: 1,
   });
   assert.deepEqual(
     calls
       .filter(({ input }) => input.action === 'profile')
       .map(({ input }) => input.candidateRef),
-    ['baseline', 'c1'],
+    ['baseline', 'c1', 'c2'],
   );
   const secondRound = calls.find(
     ({ input }) => input.action === 'propose' && input.round === 2,
@@ -516,6 +511,15 @@ test('AscendC exploration profiles a slower candidate and gives its measured fee
     candidateRef: 'c1',
     assessmentMeasurementRef: 'm2',
     diagnosticMeasurementRef: 'p2',
+  });
+  const thirdRound = calls.find(
+    ({ input }) => input.action === 'propose' && input.round === 3,
+  );
+  assert.equal(thirdRound?.input.parentCandidateRef, 'baseline');
+  assert.deepEqual(thirdRound?.input.exploration, {
+    candidateRef: 'c2',
+    assessmentMeasurementRef: 'm3',
+    diagnosticMeasurementRef: 'p3',
   });
   assert.equal(output.stopReason, 'no-improvement');
   const firstRound = object((output.metricsRounds as JsonValue[])[0]);
@@ -536,7 +540,6 @@ test('a slower static candidate is profiled once for the first AscendC metrics p
     values: [15, 8],
     applicationFormat: 'ascendc',
     maxRounds: 3,
-    maxExplorationProfiles: 1,
   });
   const proposals = calls.filter(
     ({ input }) => input.action === 'propose' && input.phase === 'metrics',
@@ -548,27 +551,28 @@ test('a slower static candidate is profiled once for the first AscendC metrics p
     assessmentMeasurementRef: 'm2',
     diagnosticMeasurementRef: 'p2',
   });
-  assert.equal(proposals[1]?.input.exploration, null);
+  assert.deepEqual(proposals[1]?.input.exploration, {
+    candidateRef: 'c1',
+    assessmentMeasurementRef: 'm3',
+    diagnosticMeasurementRef: 'p3',
+  });
+  assert.equal(proposals[2]?.input.exploration, null);
   assert.deepEqual(
     calls
       .filter(({ input }) => input.action === 'profile')
       .map(({ input }) => input.candidateRef),
-    ['baseline', 'static-candidate', 'c2'],
+    ['baseline', 'static-candidate', 'c1', 'c2'],
   );
   assert.equal(object(output.delivery).rankedCandidateRef, 'c2');
   assert.equal(output.bestCandidateRef, 'c2');
 });
 
-test('static profiling requires opt-in, a positive comparison and a feasible candidate', async () => {
+test('static exploration requires a feasible candidate more than 5% slower in a valid latency comparison', async () => {
   for (const options of [
-    { staticCandidateValue: 15 },
-    { staticCandidateValue: 15, baselineValue: 0, maxExplorationProfiles: 1 },
-    { staticCandidateValue: 0, maxExplorationProfiles: 1 },
-    {
-      staticCandidateValue: 15,
-      maxExplorationProfiles: 1,
-      selectorMetric: 'other-score',
-    },
+    { staticCandidateValue: 10.5 },
+    { staticCandidateValue: 15, baselineValue: 0 },
+    { staticCandidateValue: 0 },
+    { staticCandidateValue: 15, selectorMetric: 'other-score' },
   ]) {
     const { calls } = await run({
       ...options,
@@ -590,7 +594,6 @@ test('AscendC exploration applies only to latency comparisons in metrics rounds'
     values: [15],
     applicationFormat: 'ascendc',
     maxNoImprovement: 1,
-    maxExplorationProfiles: 1,
     selectorMetric: 'other-score',
   });
   assert.equal(
@@ -607,7 +610,6 @@ test('a static seed promoted on remeasurement only gets incumbent diagnostics', 
     applicationFormat: 'ascendc',
     maxRounds: 1,
     noHypothesisRound: 1,
-    maxExplorationProfiles: 1,
   });
   assert.deepEqual(
     calls
@@ -627,7 +629,6 @@ test('unavailable AscendC exploration profiles leave the normal stop in effect',
     applicationFormat: 'ascendc',
     maxRounds: 4,
     maxNoImprovement: 1,
-    maxExplorationProfiles: 1,
     profileFailure: 2,
   });
   assert.equal(

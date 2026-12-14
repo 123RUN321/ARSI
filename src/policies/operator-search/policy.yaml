@@ -45,7 +45,6 @@ state:
   latencyObjective: false
   candidateDiagnosticMeasurementRef: null
   rejectedProfiles: []
-  explorationProfiles: 0
   staticExploration: null
   explorationFeedback: null
   useExplorationFeedback: false
@@ -232,7 +231,7 @@ steps:
                       feasible: ${{ steps.select.output.candidateFeasible }}
                       accepted: ${{ steps.select.output.accepted }}
                       nearMissRatio:
-                        ${{ if(config.metricsEnabled && config.maxExplorationProfiles > 0 && state.kernelFormat == 'ascendc' &&
+                        ${{ if(config.metricsEnabled && state.kernelFormat == 'ascendc' &&
                         steps.select.output.candidateFeasible && steps.select.output.metric == 'latencyMeanMs' &&
                         steps.select.output.incumbentValue > 0 && steps.select.output.candidateValue != null &&
                         steps.select.output.candidateValue > 0,
@@ -298,7 +297,7 @@ steps:
                                 feasible: ${{ steps.repair_select.output.candidateFeasible }}
                                 accepted: ${{ steps.repair_select.output.accepted }}
                                 nearMissRatio:
-                                  ${{ if(config.metricsEnabled && config.maxExplorationProfiles > 0 && state.kernelFormat == 'ascendc' &&
+                                  ${{ if(config.metricsEnabled && state.kernelFormat == 'ascendc' &&
                                   steps.repair_select.output.candidateFeasible && steps.repair_select.output.metric == 'latencyMeanMs' &&
                                   steps.repair_select.output.incumbentValue > 0 && steps.repair_select.output.candidateValue != null &&
                                   steps.repair_select.output.candidateValue > 0,
@@ -356,8 +355,7 @@ steps:
         type: if
       - id: consider_static_exploration
         type: if
-        if:
-          ${{ config.metricsEnabled && config.maxExplorationProfiles > 0 && state.kernelFormat == 'ascendc' &&
+        if: ${{ config.metricsEnabled && state.kernelFormat == 'ascendc' &&
           !state.accepted && state.feasible && state.nearMissRatio != null && state.nearMissRatio > 1.05 }}
         then:
           steps:
@@ -457,7 +455,6 @@ steps:
                       ${{ if(steps.profile_static_exploration.output.collectionStatus == 'completed',
                       steps.profile_static_exploration.output.measurementRef, null) }}
                   diagnosticRefs: ${{ append(state.diagnosticRefs, steps.profile_static_exploration.output.measurementRef) }}
-                  explorationProfiles: ${{ state.explorationProfiles + 1 }}
                   rejectedProfiles: ${{ append(state.rejectedProfiles, state.rejectedProfileCandidate) }}
     else:
       steps: []
@@ -682,8 +679,7 @@ steps:
           state.roundCount < config.maxRounds &&
           !some(state.rejectedProfiles, 'candidateRef', state.currentCandidate) &&
           ((state.noImprovementCount + 1 < config.maxNoImprovement && state.nearMissRatio <= 1.05) ||
-          (state.kernelFormat == 'ascendc' && state.latencyObjective && state.nearMissRatio > 1.05 &&
-          state.explorationProfiles < config.maxExplorationProfiles)) }}
+          (state.kernelFormat == 'ascendc' && state.latencyObjective && state.nearMissRatio > 1.05)) }}
         then:
           steps:
             - id: remember_near_miss_candidate
@@ -704,7 +700,6 @@ steps:
                 candidateDiagnosticMeasurementRef: ${{ steps.collect_near_miss.output.measurementRef }}
                 diagnosticRefs: ${{ append(state.diagnosticRefs, steps.collect_near_miss.output.measurementRef) }}
                 rejectedProfiles: ${{ append(state.rejectedProfiles, state.rejectedProfileCandidate) }}
-                explorationProfiles: ${{ state.explorationProfiles + if(state.nearMissRatio > 1.05, 1, 0) }}
                 useExplorationFeedback: ${{ state.nearMissRatio > 1.05 && steps.collect_near_miss.output.collectionStatus == 'completed' }}
               type: state
             - id: retain_exploration_feedback

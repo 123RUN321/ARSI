@@ -31,7 +31,7 @@ async function setup(
   t: TestContext,
   options: {
     markers?: string[];
-    ascendcExploration?: boolean;
+    format?: 'ascendc' | 'triton-ascend';
     noIssues?: boolean;
     maxAttempts?: number;
     repairLimit?: number;
@@ -60,10 +60,8 @@ async function setup(
         : {}),
     },
   };
-  if (options.ascendcExploration) {
-    object(object(recipe.application).config).format = 'ascendc';
-    object(object(recipe.policy).config).maxExplorationProfiles = 1;
-  }
+  if (options.format)
+    object(object(recipe.application).config).format = options.format;
   const bindings = object(recipe.bindings);
   bindings.agent = { plugin: 'agent.operator-policy-fixture', config: {} };
   bindings.proposer = {
@@ -830,7 +828,7 @@ for (const phase of ['static', 'metrics'] as const)
       markers: ['fixture:latency=15', 'fixture:latency=8'],
       maxAttempts: 1,
       noIssues: phase === 'metrics',
-      ascendcExploration: true,
+      format: 'ascendc',
       async diagnoseMetrics(context, input) {
         if (phase === 'static' && input.exploration === undefined) {
           await context.callAgentTool('submit_diagnosis', {

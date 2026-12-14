@@ -182,8 +182,6 @@ try {
         repairLimit: search.repairLimit,
         metricsEnabled: true,
         maxRounds: rounds,
-        // At most one rejected static candidate and one per non-final metrics round.
-        maxExplorationProfiles: rounds,
       },
     };
     const proposer = recipe.bindings.proposer.config;
