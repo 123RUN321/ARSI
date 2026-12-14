@@ -12,7 +12,7 @@ This tutorial shows how to configure an Application, choose a built-in Policy, a
 
 ## 0. Install and prepare the environment
 
-Use Node.js 24 (at least 24.19.0), pnpm 11.22.0, Git, and access to the pinned Git dependencies. **Run these commands from the source checkout**:
+Use Node.js 24 (at least 24.22.1), pnpm 11.22.0, Git, and access to the pinned Git dependencies. **Run these commands from the source checkout**:
 
 ```sh
 pnpm install --frozen-lockfile

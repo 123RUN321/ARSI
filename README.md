@@ -188,7 +188,7 @@ Run arsi --help and confirm that this agent can discover and read the skill. Com
 
 Requirements
 
-1. **Node.js** >= 24.19.0 and < 25.
+1. **Node.js** >= 24.22.1 and < 25.
 2. **pnpm** 11.22.0.
 3. **Git**, required to fetch the AgentBundle and Evaluator SDK dependencies.
 

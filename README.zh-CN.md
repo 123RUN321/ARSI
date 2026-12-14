@@ -188,7 +188,7 @@ _Harness² 示例 · Proposer 通过 `agent` 引用绑定。在 Recipe 中修改
 
 环境要求
 
-1. **Node.js** >= 24.19.0 且 < 25。
+1. **Node.js** >= 24.22.1 且 < 25。
 2. **pnpm** 11.22.0。
 3. **Git**，用于拉取 AgentBundle 和 Evaluator SDK 依赖。
 
