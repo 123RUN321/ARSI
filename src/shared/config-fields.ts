@@ -103,7 +103,7 @@ export function visitConfigValues(
   walk(schema, value, '', 0, '');
 }
 
-/** String resource declarations use the same branch and reference traversal as numeric parameters. */
+/** String resource declarations use the same branch and reference traversal as tunable parameters. */
 export function visitConfigStrings(
   schema: JsonSchema,
   value: JsonValue,

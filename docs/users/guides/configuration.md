@@ -19,7 +19,7 @@ The following table lists the top-level Recipe fields. For a complete Recipe exa
 | `budget`        | No       | Limit experiment calls, execution time, and other resources.            | For example, `evaluationRuns: 20` or `elapsedWallMs: 21600000`; see [Limits and budgets](#limits-and-budgets) for the fields.                                                                                                                             |
 | `memory` | No | Update experience at a serial boundary. | Use a boolean or `{ configFile: ./memory.yaml }`. See [Memory](memory.md). |
 | `watchdog` | No | Handle experiment failures automatically. | Defaults to `basic`. Set `false` to turn it off or `{ mode: repair }` to let the Agent adjust this run’s settings. See the [Watchdog guide](watchdog.md). |
-| `reflection` | No | Revise selected binding resources. | Omit it to inherit the Policy setting. `true` requires a Policy configuration file. Use `false` to disable, or `{ configFile: ./reflection.yaml }` to supply a complete file with `targets.include`. See [Reflection](reflection.md). |
+| `reflection` | No | Revise selected binding resources or parameters. | Omit it to inherit the Policy setting. `true` requires a Policy configuration file. Use `false` to disable, or `{ configFile: ./reflection.yaml }` to supply a complete file with `targets.include`, `targets.parameters` or both. See [Reflection](reflection.md). |
 
 - A Recipe's `config` objects configure the selected Application, Policy, or plugin. Each component's configuration Schema defines the fields and their requirements.
   - You can use Schema defaults, and plugin bindings can also inherit the Policy's default configuration.

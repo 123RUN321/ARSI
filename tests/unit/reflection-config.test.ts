@@ -103,7 +103,9 @@ async function fixture(t: TestContext, agents = ['backend']) {
     instructions: { type: 'string', 'x-rsi-path': 'directory' },
     prompt: file,
   });
-  register('agent.test', agentContract);
+  register('agent.test', agentContract, {
+    mode: { type: 'string', enum: ['fast', 'precise'], 'x-rsi-tunable': true },
+  });
   register('memory.test', memoryContract, {
     goalFile: file,
     resources: { type: 'object', properties: { a: file, b: file } },
@@ -308,7 +310,7 @@ test('Recipe Reflection declarations disable, inherit or replace the Policy targ
   }
 });
 
-test('Reflection requires a nonempty include and a local resource after exclusions', async (t) => {
+test('Reflection requires a resource or parameter after exclusions', async (t) => {
   const f = await fixture(t);
   const file = join(f.recipeDir, reflectionFile.configFile);
   for (const [declaration, reason] of [
@@ -319,6 +321,33 @@ test('Reflection requires a nonempty include and a local resource after exclusio
       /required property 'include'/,
     ],
     [{ targets: { include: {} } }, /fewer than 1 properties/],
+    [{ targets: { parameters: {} } }, /fewer than 1 properties/],
+    [{ targets: { parameters: { proposer: {} } } }, /fewer than 1 properties/],
+    [
+      { targets: { parameters: { unknown: { '/count': {} } } } },
+      /parameters: unknown binding unknown/,
+    ],
+    [
+      { targets: { parameters: { proposer: { '/prompt': {} } } } },
+      /Resource paths/,
+    ],
+    [
+      { targets: { parameters: { proposer: { '/prompt': { minimun: 0 } } } } },
+      /property name|additional properties/,
+    ],
+    [
+      { targets: { parameters: { backend: { '/mode': { enum: 'fast' } } } } },
+      /must be array/,
+    ],
+    [
+      {
+        targets: {
+          exclude: { backend: '*' },
+          parameters: { backend: { '/mode': {} } },
+        },
+      },
+      /excluded binding backend/,
+    ],
     [{ targets: { include: [] } }, /must be object/],
     [{ targets: { include: null } }, /must be object/],
     [
@@ -355,6 +384,33 @@ test('Reflection requires a nonempty include and a local resource after exclusio
     await writeFile(file, JSON.stringify(declaration));
     await assert.rejects(f.load({ reflection: reflectionFile }), reason);
   }
+});
+
+test('Reflection locks independent file and parameter permissions for different bindings', async (t) => {
+  const f = await fixture(t);
+  const defaults = object(f.policy.defaults);
+  object(object(defaults.bindings).backend).config = { mode: 'fast' };
+  const parameters = { '/mode': { enum: ['fast', 'precise'] } };
+  await writeFile(
+    join(f.recipeDir, reflectionFile.configFile),
+    JSON.stringify({
+      targets: {
+        include: { proposer: ['prompt'] },
+        parameters: { backend: parameters },
+      },
+    }),
+  );
+  const recipe = await f.load({ reflection: reflectionFile });
+  const locked = await lockDefinition(
+    recipe,
+    f.registry,
+    new FileArtifacts(join(f.root, 'artifacts')),
+    join(f.root, 'lock'),
+  );
+  assert.deepEqual(parseLockedReflection(locked.reflection!).targets, {
+    proposer: { resources: ['/prompt'] },
+    backend: { resources: [], parameters },
+  });
 });
 
 test('Reflection rejects explicitly included URLs and binding wildcards only select local paths', async (t) => {

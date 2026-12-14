@@ -19,7 +19,7 @@ Recipe 包含以下顶层字段，完整 Recipe 示例见[快速入门](../getti
 | `budget`        | 否   | 设置实验的调用次数、运行时长等上限。     | 如 `evaluationRuns: 20`、`elapsedWallMs: 21600000`；详细字段见[限制与预算](#限制与预算)。                                                                                    |
 | `memory` | 否 | 按边界更新经验。 | 使用布尔值或 `{ configFile: ./memory.yaml }`。见 [Memory](memory_zh.md)。 |
 | `watchdog` | 否 | 实验出错时自动处理。 | 默认 `basic`。设为 `false` 可关闭，设为 `{ mode: repair }` 可允许 Agent 调整本次实验的设置。见 [Watchdog 使用指南](watchdog_zh.md)。 |
-| `reflection` | 否 | 修订指定绑定的资源。 | 省略时沿用 Policy 设置。`true` 要求 Policy 已提供配置文件。可设为 `false` 关闭，或用 `{ configFile: ./reflection.yaml }` 指定含 `targets.include` 的完整配置文件。见 [Reflection](reflection_zh.md)。 |
+| `reflection` | 否 | 修订指定绑定的资源或参数。 | 省略时沿用 Policy 设置。`true` 要求 Policy 已提供配置文件。可设为 `false` 关闭，或用 `{ configFile: ./reflection.yaml }` 指定完整配置文件，其中至少声明 `targets.include` 或 `targets.parameters` 之一。见 [Reflection](reflection_zh.md)。 |
 
 - Recipe 中的 `config` 用来配置所选的 Application、Policy 或插件，具体字段和填写要求由各自的配置 Schema 定义。
   - 填写时可以沿用 Schema 默认值，插件绑定还可继承 Policy 的默认配置；

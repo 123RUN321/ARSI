@@ -2,8 +2,12 @@ import {
   OperationRejectedError,
   type JsonObject,
   type JsonSchema,
+  type JsonValue,
 } from '../../contracts/index.js';
-import type { ReflectionParameterBounds } from '../../contracts/runtime-evolution.js';
+import {
+  reflectionParameterKeywords,
+  type ReflectionParameterRules,
+} from '../../contracts/runtime-evolution.js';
 import { visitConfigValues } from '../../shared/config-fields.js';
 import { errorText } from '../../shared/errors.js';
 import { canonical, object } from '../../shared/json.js';
@@ -34,43 +38,72 @@ export interface SelectedParameters {
   values: JsonObject;
 }
 
-/** The plugin declares the type, while the Reflection configuration may narrow its range. */
+function scalar(value: JsonValue): boolean {
+  return value === null || typeof value !== 'object';
+}
+
+/** Expose only field constraints in the manifest. The full plugin schema still validates the draft. */
+function parameterSchema(
+  pointer: string,
+  shape: JsonObject,
+  rule: JsonObject,
+): JsonObject {
+  const field = Object.fromEntries(
+    Object.entries(shape).filter(([key]) =>
+      reflectionParameterKeywords.includes(key),
+    ),
+  );
+  if (
+    (typeof rule.minimum === 'number' &&
+      typeof field.minimum === 'number' &&
+      rule.minimum < field.minimum) ||
+    (typeof rule.maximum === 'number' &&
+      typeof field.maximum === 'number' &&
+      rule.maximum > field.maximum)
+  )
+    throw new Error(
+      'Reflection parameter bounds must be within the plugin Schema: ' +
+        pointer,
+    );
+  // Keep both assertions when a constraint like a pattern or an enum is refined.
+  if (
+    Object.keys(rule).some(
+      (key) =>
+        key !== 'minimum' && key !== 'maximum' && Object.hasOwn(field, key),
+    )
+  )
+    return { allOf: [field, rule] };
+  return { ...field, ...rule };
+}
+
 export function selectParameters(
   schema: JsonSchema,
   config: JsonObject,
-  bounds: ReflectionParameterBounds,
+  rules: ReflectionParameterRules,
 ): SelectedParameters {
   const fields: JsonObject = {},
     values: JsonObject = {};
   visitConfigValues(schema, config, (pointer, value, shape) => {
-    const range = bounds[pointer];
+    const rule = rules[pointer];
+    if (!rule) return;
     if (
-      !range ||
-      shape['x-rsi-tunable'] !== true ||
-      (shape.type !== 'number' && shape.type !== 'integer')
-    )
-      return;
-    const { minimum, maximum } = range;
-    if (
-      !Number.isFinite(minimum) ||
-      !Number.isFinite(maximum) ||
-      minimum > maximum ||
-      (typeof shape.minimum === 'number' && minimum < shape.minimum) ||
-      (typeof shape.maximum === 'number' && maximum > shape.maximum)
+      shape['x-rsi-path'] !== undefined ||
+      shape['x-rsi-binding'] !== undefined
     )
       throw new Error(
-        'Reflection parameter bounds must be ordered and within the plugin Schema: ' +
+        'Resource paths and binding references cannot be Reflection parameters: ' +
           pointer,
       );
-    const field = { type: shape.type, minimum, maximum };
+    if (shape['x-rsi-tunable'] !== true || !scalar(value)) return;
+    const field = parameterSchema(pointer, shape, rule);
     validate(field, value, 'Current parameter ' + pointer);
     fields[pointer] = field;
     values[pointer] = value;
   });
-  for (const pointer of Object.keys(bounds))
+  for (const pointer of Object.keys(rules))
     if (!Object.hasOwn(fields, pointer))
       throw new Error(
-        'Expected a configured numeric x-rsi-tunable field: ' + pointer,
+        'Expected a configured scalar x-rsi-tunable field: ' + pointer,
       );
   return { configSchema: schema, fields, values };
 }
@@ -94,8 +127,11 @@ export function applyParameterEdits(
       'Reflection parameters',
     );
     if (canonical(values) === canonical(selected.values)) return false;
-    for (const [pointer, value] of Object.entries(values))
+    for (const [pointer, value] of Object.entries(values)) {
+      if (!scalar(value))
+        throw new Error('Expected a scalar parameter: ' + pointer);
       assignPointer(config, pointer, value);
+    }
     validate(selected.configSchema, config, 'Revised binding config');
     return true;
   } catch (cause) {

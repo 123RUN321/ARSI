@@ -46,27 +46,39 @@ export type MemoryConfiguration = RuntimeEvolutionFile & {
   targets?: { include?: string[]; exclude?: string[] };
 };
 export type ResourceSelection = Record<string, string[] | '*'>;
-export type ReflectionParameterBounds = Record<
-  string,
-  { minimum: number; maximum: number }
->;
-export const reflectionParameterBoundsSchema = {
+export type ReflectionParameterRules = Record<string, JsonObject>;
+
+/** Scalar assertions only. Defaults and resource annotations belong to the plugin. */
+export const reflectionParameterKeywords = [
+  'type',
+  'enum',
+  'const',
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'multipleOf',
+  'minLength',
+  'maxLength',
+  'pattern',
+];
+export const reflectionParameterRulesSchema = {
   type: 'object',
   minProperties: 1,
+  propertyNames: { pattern: '^/' },
   additionalProperties: {
     type: 'object',
-    required: ['minimum', 'maximum'],
-    additionalProperties: false,
-    properties: { minimum: { type: 'number' }, maximum: { type: 'number' } },
+    propertyNames: { enum: reflectionParameterKeywords },
+    allOf: [{ $ref: 'http://json-schema.org/draft-07/schema#' }],
   },
 };
+type ParameterSelection = Record<string, ReflectionParameterRules>;
 export type ReflectionConfiguration = RuntimeEvolutionFile & {
   evidence?: EvidenceDeclaration & { window?: ReflectionEvidenceWindow };
-  targets: {
-    include: ResourceSelection;
-    exclude?: ResourceSelection;
-    parameters?: Record<string, ReflectionParameterBounds>;
-  };
+  targets: { exclude?: ResourceSelection } & (
+    | { include: ResourceSelection; parameters?: ParameterSelection }
+    | { include?: ResourceSelection; parameters: ParameterSelection }
+  );
 };
 
 const name = { type: 'string', minLength: 1, pattern: '\\S' };
@@ -172,13 +184,14 @@ export function runtimeEvolutionFileSchema(
               },
             }
           : {
-              required: ['include'],
+              anyOf: [{ required: ['include'] }, { required: ['parameters'] }],
               properties: {
                 include: { ...resources, minProperties: 1 },
                 exclude: resources,
                 parameters: {
                   type: 'object',
-                  additionalProperties: reflectionParameterBoundsSchema,
+                  minProperties: 1,
+                  additionalProperties: reflectionParameterRulesSchema,
                 },
               },
             }),

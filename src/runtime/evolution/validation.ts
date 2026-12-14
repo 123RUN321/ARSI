@@ -71,19 +71,20 @@ function checkNames(
       throw new Error(label + ': unknown binding ' + name);
 }
 
+function selectsAll(
+  selection: string[] | '*' | undefined,
+): selection is '*' | ['*'] {
+  return selection === '*' || selection?.[0] === '*';
+}
+
 async function editableTargets(
   declaration: ReflectionConfiguration,
   bindings: Resolution['bindings'],
 ): Promise<ReflectionConfig['targets']> {
   const entries: EditableRoot[] = [];
   const targets: ReflectionConfig['targets'] = {};
-  const { include, exclude, parameters } = declaration.targets;
-  checkNames(
-    Object.keys(parameters ?? {}),
-    Object.keys(include),
-    'reflection.targets.parameters',
-  );
-  for (const [key, filter] of Object.entries({ include, exclude }))
+  const { include = {}, exclude, parameters = {} } = declaration.targets;
+  for (const [key, filter] of Object.entries({ include, exclude, parameters }))
     if (filter)
       checkNames(
         Object.keys(filter),
@@ -93,8 +94,7 @@ async function editableTargets(
   for (const [name, selection] of Object.entries(include)) {
     const { definition, config } = bindings[name];
     const schema = definition.configSchema;
-    const wildcard = selection === '*' || selection[0] === '*';
-    const allowed = wildcard
+    const allowed = selectsAll(selection)
       ? configPathFields(schema, config).filter(
           (f) => !isResourceUrl(f.reference),
         )
@@ -104,7 +104,7 @@ async function editableTargets(
         `reflection.targets.include.${name}: no local x-rsi-path resources`,
       );
     const omitted = exclude?.[name];
-    const omitBinding = omitted === '*' || omitted?.[0] === '*';
+    const omitBinding = selectsAll(omitted);
     const denied = new Set(
       Array.isArray(omitted) && !omitBinding
         ? selectedResourceFields(schema, config, omitted).map((f) => f.pointer)
@@ -126,20 +126,23 @@ async function editableTargets(
       resources.push(f.pointer);
       entries.push({ ...f, path, binding: name });
     }
-    const bounds = parameters?.[name];
-    if (bounds) {
-      if (!resources.length)
-        throw new Error(
-          'reflection.targets.parameters requires an included binding: ' + name,
-        );
-      selectParameters(schema, config, bounds);
-    }
-    if (resources.length)
-      targets[name] = { resources, ...(bounds ? { parameters: bounds } : {}) };
+    if (resources.length) targets[name] = { resources };
   }
-  if (!entries.length)
+  for (const [name, rules] of Object.entries(parameters)) {
+    if (selectsAll(exclude?.[name]))
+      throw new Error(
+        'reflection.targets.parameters cannot select excluded binding ' + name,
+      );
+    const { definition, config } = bindings[name];
+    selectParameters(definition.configSchema, config, rules);
+    targets[name] = {
+      resources: targets[name]?.resources ?? [],
+      parameters: rules,
+    };
+  }
+  if (!Object.keys(targets).length)
     throw new Error(
-      'reflection.targets must select at least one editable resource',
+      'reflection.targets must select at least one editable resource or parameter',
     );
   await resolveCoveringRoots(entries);
   return targets;
@@ -173,7 +176,7 @@ export async function validateRuntimeEvolution(
       : undefined;
   if (kind === 'reflection' && !file)
     throw new Error(
-      'reflection requires a configFile declaring targets.include; provide reflection: { configFile } in the Recipe or Policy defaults',
+      'reflection requires a configFile declaring targets.include or targets.parameters. Provide reflection: { configFile } in the Recipe or Policy defaults',
     );
   const raw = file
     ? await readYaml(file).catch((cause: unknown) => {

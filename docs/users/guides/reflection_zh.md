@@ -2,7 +2,7 @@
 
 [English](reflection.md) | 简体中文 · [快速入门](../getting-started_zh.md)
 
-Reflection 可以修订插件资源文件及显式授权的数值配置字段。Runtime 检查修改，激活通过校验的版本，并用修订后的配置创建插件实例。后续调用记录实际取得的修订版本。
+Reflection 可单独调整插件配置参数、修订资源文件，或在同一修订里同时完成两项修改。Runtime 校验提案并用新配置创建插件实例。后续调用会记录实际使用的修订版本。
 
 ## 在 Policy 和 Recipe 中启用或覆盖 Reflection
 
@@ -12,8 +12,8 @@ Policy 通过 `defaults.reflection` 设置默认行为，Recipe 通过 `reflecti
 | --- | --- |
 | 省略 | Recipe 沿用 Policy 的 `defaults.reflection`；若 Policy 也省略，则 Reflection 保持**关闭**。 |
 | `false` | 关闭 Reflection。 |
-| `true` | 启用 Reflection 并沿用 Policy 的 `defaults.reflection` 配置文件。如果 Policy 未提供配置文件，会在**加载时报错**（Reflection 必须声明 `targets.include`）。 |
-| `{ configFile: <路径> }` | 加载一份声明了 `targets.include` 的完整 Reflection YAML 配置文件。路径相对于声明该字段的 Policy 或 Recipe 解析。Recipe 指定的配置文件会完整替换 Policy 文件。 |
+| `true` | 沿用 Policy 的 `defaults.reflection` 配置文件。若 Policy 未提供该文件，加载会失败。 |
+| `{ configFile: <路径> }` | 加载完整的 Reflection YAML 配置文件，路径相对于声明它的 Policy 或 Recipe 文件解析。Recipe 指定的文件会完整替换 Policy 的配置。 |
 
 ### 内置 Policy 默认配置
 
@@ -33,7 +33,7 @@ Policy 通过 `defaults.reflection` 设置默认行为，Recipe 通过 `reflecti
 
 ## 配置文件字段说明
 
-Reflection YAML 配置文件必须声明 `targets.include`，其余字段均可选，不允许出现未声明字段。文件内的相对路径均相对于该配置文件所在目录解析。完整校验规则见[运行时演进 Schema](../../../src/contracts/runtime-evolution.ts)。
+Reflection YAML 文件至少要声明 `targets.include` 或 `targets.parameters` 之一，两者可以选择不同的绑定。未知字段会导致校验失败。相对路径按配置文件所在目录解析。完整规则见[运行时演进 Schema](../../../src/contracts/runtime-evolution.ts)。
 
 以下 Harness² 风格的配置授权两个 Proposer 各自的本地资源：
 
@@ -51,7 +51,7 @@ budget: { timeoutSeconds: 3600 }
 
 | 字段 | 必填 | 类型 / 取值 | 默认值 | 用途 |
 | --- | --- | --- | --- | --- |
-| `targets` | **是** | 对象（`include` 必填，`exclude`、`parameters` 可选） | 无 | 指定 Policy 绑定中可修改的资源及数值字段。 |
+| `targets` | **是** | 对象 | 无 | 在 Policy 绑定上选择至少一个可编辑的资源或参数。 |
 | `trigger` | 否 | 对象 | `{ on: 'loop-iteration', every: 1 }` | 触发 Reflection 的串行 Policy 边界与频次。 |
 | `evidence` | 否 | 对象 | `{ view: 'training' }` | 证据视图及每次反思窗口的绑定/步骤过滤条件。 |
 | `goal` | 否 | 非空路径字符串 | 内置 [`reflection-agent/goals/generic/prompt.md`](../../../src/plugins/reflection-agent/goals/generic/prompt.md) | UTF-8 非空文本文件，说明 Reflection 应改进什么问题。 |
@@ -62,19 +62,32 @@ budget: { timeoutSeconds: 3600 }
 
 | 字段 | 必填 | 可选值 | 行为 |
 | --- | --- | --- | --- |
-| `targets.include` | **是** | 非空映射：`<绑定名>: '*' \| ['*'] \| string[]` | 授权修改所列 Policy 绑定上已配置的本地 `x-rsi-path` 资源。 |
-| `targets.exclude` | 否 | 映射：`<绑定名>: '*' \| ['*'] \| string[]` | 从 `targets.include` 中移除整个绑定（`'*'` / `['*']`）或特定字段；最终必须保留至少一个可编辑资源。 |
-| `targets.parameters` | 否 | 从绑定名到数值字段 JSON 指针及其闭区间 `minimum`、`maximum` 的映射 | 授权修改插件标记为 `x-rsi-tunable: true` 的已配置 `number` 或 `integer` 字段。每个绑定必须保留至少一个选中的资源。 |
+| `targets.include` | 编辑文件时必填 | 非空的 `<绑定名>: '*' \| ['*'] \| string[]` 映射 | 授权修改已配置的本地 `x-rsi-path` 资源。 |
+| `targets.exclude` | 否 | 与 `include` 选择器相同的映射 | 排除指定资源字段。用 `'*'` 或 `['*']` 排除整个绑定时，不能同时授权该绑定的参数。 |
+| `targets.parameters` | 调整参数时必填 | 绑定名到 JSON 指针和 JSON Schema 约束的非空映射 | 授权修改插件标记为 `x-rsi-tunable: true` 的已配置标量字段。 |
 
 单个绑定的字段选择语法：
 
 - `'*'` 或 `['*']`：选择该绑定已配置的全部本地 `x-rsi-path` 资源。对 `proposer.agent` 而言，涵盖主提示词 `prompt`、`messageTemplates`、`skills` 目录和 `subagents` 中的角色提示词。通配符会自动跳过远程 URL；若未匹配到任何本地路径，校验会报错。
 - `[字段, ...]`（非空、无重复的字段名或以 `/` 开头的 JSON Pointer 列表，不能包含 `'*'`）：将权限缩小到具体 `x-rsi-path` 字段，例如 `proposer: [prompt]`、`proposer: [promptsDirectory]`、`summarizer: [promptFile]` 或 `proposer: ['/subagents/0/prompt']`。填写集合字段名（如 `skills` 或 `subagents`）会匹配其下全部已配置的 `x-rsi-path` 条目。显式列出未在插件 `configSchema` 中声明、未配置或指向远程 URL 的字段会在加载时报错。
-- 每个选中的目标在磁盘上都必须是普通本地文件或目录（拒绝符号链接）。
+- 通过 `include` 选择的资源必须是普通本地文件或目录，不能是符号链接。
 
 **共享与嵌套资源。** 两个选中的字段引用同一文件时，Reflection 只编辑一份副本。选中的目录也覆盖其内部被选中的文件。如果通过符号链接访问项目，共享资源的字段应使用同一条项目路径。例如，提案器使用 `prompts/`，总结器使用 `prompts/summarize.md`。修改该文件会重新加载两个绑定，修改目录中的其他文件只会重新加载提案器。每次通过校验的更新只为实验生成一个联合修订版本，涵盖全部受影响的绑定。
 
-**数值字段。** 设置的范围须符合插件 Schema，并包含配置初值。
+**独立调参。** 假设自定义绑定 `sampler` 已将以下三个字段标记为可调。这个配置允许修改布尔开关、选择模式和调整嵌套的数值参数，无需授权任何文件。初始值必须满足插件和 Reflection 两边的约束。
+
+```yaml
+targets:
+  parameters:
+    sampler:
+      /enabled: {}
+      /mode: { enum: [fast, precise] }
+      /sampling/temperature: { minimum: 0, maximum: 1 }
+```
+
+`{}` 沿用插件约束。可以用 `type`、`enum`、`const`、`minimum`、`maximum`、`exclusiveMinimum`、`exclusiveMaximum`、`multipleOf`、`minLength`、`maxLength` 和 `pattern` 进一步限制可选值。数值上下限不能超出插件声明的范围。参数可以是已配置的标量，包括数组中的单个标量。不能整体替换对象或数组，也不能通过参数修改资源路径或绑定引用。
+
+**联合修改。** 以下算子搜索配置允许在同一修订中修改提示词目录和参数。
 
 ```yaml
 targets:
@@ -85,7 +98,7 @@ targets:
       /embedding/similarityThreshold: { minimum: 0.4, maximum: 0.9 }
 ```
 
-Agent 在 `candidate/parameters/proposer.json` 中编辑获准修改的值。Runtime 校验键、类型和范围，再一并激活参数与提示词的修改。含参数值变更的修订无法按仅写入资源文件的方式应用。
+Agent 在 `candidate/parameters/<绑定名>.json` 中修改现有 JSON 指针对应的值。Runtime 在激活前检查键集合、各字段约束和完整的插件配置。
 
 ### `trigger` 字段
 
@@ -140,11 +153,9 @@ Recipe 的实验级预算及 Agent 后端自身的超时设置仍会同时生效
 
 ## 自定义插件如何接入 Reflection
 
-如需让 Reflection 修订自定义插件的资源：
-
-1. 在插件的 `configSchema` 中用 `'x-rsi-path': 'file'` 或 `'x-rsi-path': 'directory'` 标记可编辑的文件或目录字段（参见 [`configSchema`](writing-plugins_zh.md#configschema)）。
-2. 在 Policy 或 Recipe 中为该绑定配置本地文件或目录路径，并在 `reflection.yaml` 的 `targets.include` 中授权对应字段。
-3. 在 `create(config, context)` 中读取 Runtime 传入的修订后 `config` 路径，使已激活的修订在后续调用中生效。
+1. 在插件的 [`configSchema`](writing-plugins_zh.md#configschema) 中给允许调优的非敏感标量字段添加 `'x-rsi-tunable': true`，例如 `enabled: { type: 'boolean', 'x-rsi-tunable': true }`。为允许编辑的文件和目录声明 `x-rsi-path`。
+2. 在 Policy 或 Recipe 中设置初值，也可使用 Schema 默认值。在 Reflection 文件中通过 `targets.parameters` 选择参数，通过 `targets.include` 选择文件。
+3. 在 `create(config, context)` 中读取修订后的配置，让后续调用使用新值。
 
 ## 执行结果与持久化
 
@@ -160,6 +171,8 @@ Recipe 的实验级预算及 Agent 后端自身的超时设置仍会同时生效
 实验取消、实验级预算耗尽和关键持久化失败仍会停止实验。记录保存在 `.rsi/facts/`（`revisions`、`activations`、`evolution-runs`）与 `.rsi/artifacts/` 下。
 
 ## 将版本应用到后续实验
+
+若参数值与初始版本不同，`arsi reflection apply` 会拒绝整份修订，包括其中的文件改动。可在 `arsi reflection show <revisionID>` 返回的 `snapshot` 中检查参数文件，并在后续实验的 Policy 或 Recipe 中设置所需的值。
 
 用 `arsi reflection list <experiment-id>` 按从新到旧的顺序查看修订。生成的修订在 `changedBindings` 中列出受影响的绑定。同一存储下的所有实验结束或完成恢复后，先用 `arsi reflection show <revisionID>` 预览累计变更，再用 `arsi reflection apply <revisionID>` 将变更写回原路径。
 

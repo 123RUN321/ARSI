@@ -2,7 +2,7 @@
 
 English | [简体中文](reflection_zh.md) · [Getting started](../getting-started.md)
 
-Reflection proposes revisions to plugin resource files and explicitly authorized numeric configuration fields. The Runtime validates proposed edits, activates accepted revisions and creates plugin instances with the revised configuration. Subsequent calls record the acquired revision.
+Reflection can tune plugin parameters, edit resource files or do both in a single revision. The Runtime validates proposals and creates plugin instances with the revised configuration. Subsequent calls record the acquired revision.
 
 ## Enable or override Reflection
 
@@ -12,8 +12,8 @@ A Policy sets `defaults.reflection` and a Recipe overrides it with `reflection`:
 | --- | --- |
 | Omitted | Recipe inherits `defaults.reflection` from the Policy. If the Policy also omits it, Reflection stays **off**. |
 | `false` | Disable Reflection. |
-| `true` | Enable Reflection using the Policy's `defaults.reflection` configuration file. **Load error** if the Policy provides no configuration file (Reflection always requires `targets.include`). |
-| `{ configFile: <path> }` | Load a complete Reflection YAML configuration file declaring `targets.include`. The path resolves relative to the declaring Policy or Recipe file. A Recipe file completely replaces the Policy file. |
+| `true` | Use the configuration file in the Policy’s `defaults.reflection`. Loading fails if the Policy supplies no file. |
+| `{ configFile: <path> }` | Load a complete Reflection YAML file relative to the declaring Policy or Recipe file. A Recipe file replaces the Policy file. |
 
 ### Built-in Policy defaults
 
@@ -33,7 +33,7 @@ Operator Search repeats static diagnosis on the next attempt if Reflection chang
 
 ## Configuration file reference
 
-A Reflection YAML file must declare `targets.include`; all other fields are optional, and unknown fields fail validation. Relative paths inside the file resolve against the configuration file's directory. See the [runtime evolution schema](../../../src/contracts/runtime-evolution.ts) for the exact rules.
+Declare `targets.include`, `targets.parameters` or both. Each can select different bindings. Unknown fields fail validation. Relative paths resolve against the configuration file’s directory. See the [runtime evolution schema](../../../src/contracts/runtime-evolution.ts).
 
 This Harness²-style configuration grants access to the local resources of its two Proposers:
 
@@ -51,7 +51,7 @@ budget: { timeoutSeconds: 3600 }
 
 | Field | Required | Type / Values | Default | Purpose |
 | --- | --- | --- | --- | --- |
-| `targets` | **Yes** | Object (`include` required, `exclude` and `parameters` optional) | None | Select editable resources and numeric fields on Policy bindings. |
+| `targets` | **Yes** | Object | None | Select at least one editable resource or parameter on a Policy binding. |
 | `trigger` | No | Object | `{ on: 'loop-iteration', every: 1 }` | Serial Policy boundary and cadence for running Reflection. |
 | `evidence` | No | Object | `{ view: 'training' }` | Evidence view and binding/step filters for each reflection window. |
 | `goal` | No | Nonempty path string | Built-in [`reflection-agent/goals/generic/prompt.md`](../../../src/plugins/reflection-agent/goals/generic/prompt.md) | UTF-8 nonempty text file describing what Reflection should improve. |
@@ -62,19 +62,32 @@ budget: { timeoutSeconds: 3600 }
 
 | Field | Required | Allowed values | Behavior |
 | --- | --- | --- | --- |
-| `targets.include` | **Yes** | Nonempty map of `<bindingName>: '*' \| ['*'] \| string[]` | Grant edit access to configured local `x-rsi-path` resources of each listed Policy binding. |
-| `targets.exclude` | No | Map of `<bindingName>: '*' \| ['*'] \| string[]` | Remove a binding (`'*'` / `['*']`) or specific fields from `targets.include`. At least one editable resource must remain. |
-| `targets.parameters` | No | Map of binding names to numeric JSON pointers and inclusive `minimum` and `maximum` bounds | Grant edits to configured `number` or `integer` fields marked `x-rsi-tunable: true` by the plugin. Each binding must retain an included resource. |
+| `targets.include` | For file edits | Nonempty map of `<bindingName>: '*' \| ['*'] \| string[]` | Grant access to configured local `x-rsi-path` resources. |
+| `targets.exclude` | No | Map with the same selectors as `include` | Exclude selected resource fields. Excluding a binding with `'*'` or `['*']` conflicts with a parameter grant for that binding. |
+| `targets.parameters` | For parameter edits | Nonempty map of binding names to JSON pointers and JSON Schema constraints | Grant access to configured scalar fields marked `x-rsi-tunable: true` by the plugin. |
 
 Per-binding selector syntax:
 
 - `'*'` or `['*']`: Select all configured local `x-rsi-path` resources on that binding. On `proposer.agent`, this covers the main `prompt`, `messageTemplates`, `skills` directories and `subagents` role prompts. Remote URLs are skipped by wildcards; a wildcard with no local matches fails validation.
 - `[field, ...]` (nonempty list of unique field names or JSON pointers starting with `/`, without `'*'`): Narrow access to specific `x-rsi-path` fields, such as `proposer: [prompt]`, `proposer: [promptsDirectory]`, `summarizer: [promptFile]`, or `proposer: ['/subagents/0/prompt']`. Selecting a collection field such as `skills` or `subagents` includes all configured `x-rsi-path` paths beneath it. Naming a field that is not in the plugin's `configSchema`, is not configured, or points to a remote URL fails validation.
-- Every selected target must exist on disk as a regular local file or directory (symbolic links are rejected).
+- Each resource selected through `include` must be a regular local file or directory. Symbolic links are rejected.
 
 **Shared and nested resources.** When two selected fields refer to the same file, Reflection edits one copy. A selected directory also covers selected files inside it. If the project is reached through a symbolic link, use the same path to the project for all fields that share a resource. For example, a proposer can use `prompts/` while a summarizer uses `prompts/summarize.md`. Editing that file reloads both bindings. Editing another file in the directory reloads only the proposer. Each accepted update produces one joint revision for the experiment, covering all affected bindings.
 
-**Numeric fields.** Choose bounds within the plugin schema that include the configured starting value.
+**Parameter-only tuning.** Suppose a custom `sampler` binding marks these three fields as tunable. This configuration authorizes a boolean switch, a choice of modes and a nested numeric setting without granting file access. The initial values must satisfy both the plugin and Reflection constraints.
+
+```yaml
+targets:
+  parameters:
+    sampler:
+      /enabled: {}
+      /mode: { enum: [fast, precise] }
+      /sampling/temperature: { minimum: 0, maximum: 1 }
+```
+
+Use `{}` to inherit the plugin constraints. Additional restrictions can use `type`, `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minLength`, `maxLength` and `pattern`. Numeric bounds must stay within the plugin bounds. Select individual configured scalars, including array elements. Whole objects, arrays, resource paths and binding references cannot be edited as parameters.
+
+**Joint edits.** This operator search example authorizes prompt and parameter changes in the same revision.
 
 ```yaml
 targets:
@@ -85,7 +98,7 @@ targets:
       /embedding/similarityThreshold: { minimum: 0.4, maximum: 0.9 }
 ```
 
-The Agent edits the authorized values in `candidate/parameters/proposer.json`. The Runtime validates the keys, types and bounds, then activates parameter and prompt edits together. Revisions that change parameter values cannot be applied in file-only mode.
+The Agent edits the values of existing JSON pointers in `candidate/parameters/<binding>.json`. The Runtime checks the exact keys, each field constraint and the complete revised plugin configuration before activation.
 
 ### `trigger` fields
 
@@ -140,11 +153,9 @@ Experiment-level Recipe budgets and Agent backend timeouts still apply; see [Lim
 
 ## Integrate a custom plugin with Reflection
 
-To let Reflection revise a custom plugin's resources:
-
-1. Declare editable file or directory fields in the plugin's `configSchema` with `'x-rsi-path': 'file'` or `'x-rsi-path': 'directory'` (see [`configSchema`](writing-plugins.md#configschema)).
-2. Point the binding at local files or directories in the Policy or Recipe, and select those fields under `targets.include` in `reflection.yaml`.
-3. Read the revised paths passed through `config` in `create(config, context)` so activated revisions take effect on subsequent calls.
+1. In the plugin’s [`configSchema`](writing-plugins.md#configschema), mark non-sensitive settings such as `enabled: { type: 'boolean', 'x-rsi-tunable': true }`. Use `x-rsi-path` for editable files and directories.
+2. Set initial values in the Policy or Recipe or supply schema defaults. Grant parameter access through `targets.parameters` and file access through `targets.include` in the Reflection file.
+3. Read the revised configuration in `create(config, context)` so subsequent calls use the new values.
 
 ## Execution outcomes and persistence
 
@@ -153,13 +164,15 @@ To let Reflection revise a custom plugin's resources:
 | Status | Meaning |
 | --- | --- |
 | `activated` | Validated edits were saved as a joint revision, materialized under `.rsi/experiments/<experiment-id>/revisions/<revision-id>/resources/`, and activated for all affected bindings (`changedBindings`). |
-| `no-change` | Generator proposed no effective resource changes; active revisions stay unchanged. |
+| `no-change` | The proposal made no effective changes. Active revisions stay unchanged. |
 | `skipped` | No usable observations appeared in the evidence window; generator was not invoked. |
 | `rejected` | Generator failed, timed out locally, or proposed invalid edits (such as editing outside `targets`, deleting files, changing file permissions, or writing non-UTF-8 content). Existing active revisions remain in effect and the experiment continues. |
 
 Experiment cancellation, experiment-wide budget exhaustion, and critical persistence errors still stop the experiment. Records live under `.rsi/facts/` (`revisions`, `activations`, `evolution-runs`) and `.rsi/artifacts/`.
 
 ## Apply a revision to future experiments
+
+If parameter values differ from the initial revision, `arsi reflection apply` rejects the entire revision, including any file edits. Inspect the parameter files in the `snapshot` returned by `arsi reflection show <revisionID>` and set them in the Policy or Recipe for future experiments.
 
 Use `arsi reflection list <experiment-id>` to find a revision, newest first. A generated revision lists its affected bindings in `changedBindings`. Once all experiments in the same store have finished or been recovered, preview the cumulative changes with `arsi reflection show <revisionID>`. Use `arsi reflection apply <revisionID>` to write them to their recorded destinations.
 

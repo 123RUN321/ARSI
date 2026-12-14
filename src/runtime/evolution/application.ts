@@ -273,7 +273,7 @@ class SnapshotApplication {
             values(before) !== values(after)
           )
             throw new Error(
-              'This revision changes numeric binding parameters. File-only application cannot apply the whole revision.',
+              'This revision changes binding parameters. File-only application cannot apply the whole revision.',
             );
         }
       }

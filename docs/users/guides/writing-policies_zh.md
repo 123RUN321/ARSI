@@ -33,7 +33,7 @@ Policy 使用 `rsi.policy/v1`，与 `rsi.recipe/v1` 的 Recipe 配合使用。�
 
 在 `defaults.bindings` 中，插件配置里标有 `x-rsi-path` 的资源路径可以用占据整个值的 `${{ ... }}` 表达式。Recipe 组装时，表达式可通过 `application.plugin` 和 `application.config` 读取已校验的 Application 绑定，并须返回路径字符串。默认相对路径以 Policy 目录为基准。Recipe 显式配置的路径优先，并以 Recipe 目录为基准。
 
-在 Reflection 文件的 `targets.include` 中列出 Policy 授权的绑定和本地资源字段，例如 `targets: { include: { proposer: [prompt] } }`。绑定名取自 `require`，字段必须已在对应绑定中配置。Recipe 可以替换整个文件。详见 [Reflection 使用指南](reflection_zh.md)。
+在 Reflection 文件中用 `targets.include` 授权编辑文件，用 `targets.parameters` 授权调整标量参数。两者可以单独使用，也可以同时使用。绑定名取自 `require`，字段必须已在对应绑定中配置。Recipe 可以替换整个文件。详见 [Reflection 使用指南](reflection_zh.md)。
 
 ## 步骤与数据传递
 

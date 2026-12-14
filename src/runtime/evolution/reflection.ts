@@ -105,7 +105,7 @@ function selectTargets(
   for (const key of bindings) {
     const { plugin, config } = options.bindings[key]!;
     const schema = options.getDefinition(plugin).configSchema;
-    const { resources, parameters: bounds } = options.config.targets[key]!;
+    const { resources, parameters: rules } = options.config.targets[key]!;
     const fields = selectedResourceFields(schema, config, resources);
     for (const { pointer, kind, reference } of fields)
       entries.push({
@@ -114,10 +114,10 @@ function selectTargets(
         kind,
         path: options.sourceResources?.[key]?.[pointer] ?? string(reference),
       });
-    if (bounds)
+    if (rules)
       parameters.set(parameterPath(key), {
         binding: key,
-        ...selectParameters(schema, config, bounds),
+        ...selectParameters(schema, config, rules),
       });
   }
   return { entries, parameters };
@@ -431,7 +431,7 @@ async function reviseResources(
   const collected = await cycle.evidence();
   const bindings = Object.keys(options.config.targets).sort();
   if (!bindings.length)
-    return finish('skipped', { reason: 'no editable resources' });
+    return finish('skipped', { reason: 'no editable resources or parameters' });
   const existingHead = options.reflectionRevisionRef;
   let parent = existingHead
     ? await options.context.facts.read('revisions', existingHead)

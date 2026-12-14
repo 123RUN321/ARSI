@@ -6,10 +6,14 @@ import {
   agentContract,
   defineContract,
   type OperationDefinition,
+  type JsonObject,
 } from '../../src/contracts/index.js';
 import { configSchema as operatorSchema } from '../../src/plugins/proposer-operator/schema.js';
 import { reflectionDefinition } from '../../src/plugins/reflection-agent/index.js';
-import { selectParameters } from '../../src/runtime/evolution/parameters.js';
+import {
+  applyParameterEdits,
+  selectParameters,
+} from '../../src/runtime/evolution/parameters.js';
 import { object, string } from '../../src/shared/json.js';
 import { managerFixture } from '../helpers/manager-fixture.js';
 
@@ -42,6 +46,11 @@ test('Reflection selects only configured tunable fields within the plugin bounds
 async function runEdit(
   t: TestContext,
   edit: (directory: string, message: string) => Promise<void>,
+  strategy?: {
+    properties: JsonObject;
+    config: JsonObject;
+    parameters: JsonObject;
+  },
 ) {
   const agent: OperationDefinition = {
     id: 'agent.parameter-editor',
@@ -66,7 +75,7 @@ async function runEdit(
     }),
     configSchema: {
       type: 'object',
-      properties: {
+      properties: strategy?.properties ?? {
         prompt: { type: 'string', 'x-rsi-path': 'file' },
         historyWindow: operatorFields.historyWindow!,
         embedding: {
@@ -80,11 +89,14 @@ async function runEdit(
       },
     },
     create: async (config) => ({
-      execute: async () => ({
-        text: await readFile(string(config.prompt), 'utf8'),
-        window: config.historyWindow!,
-        threshold: object(config.embedding).similarityThreshold!,
-      }),
+      execute: async () =>
+        strategy
+          ? config
+          : {
+              text: await readFile(string(config.prompt), 'utf8'),
+              window: config.historyWindow!,
+              threshold: object(config.embedding).similarityThreshold!,
+            },
       async dispose() {},
     }),
   };
@@ -94,7 +106,7 @@ async function runEdit(
       editor: { plugin: agent.id, config: {} },
       proposer: {
         plugin: target.id,
-        config: { prompt: './guide.md', embedding: {} },
+        config: strategy?.config ?? { prompt: './guide.md', embedding: {} },
       },
     },
     policy: {
@@ -111,20 +123,25 @@ async function runEdit(
   });
   t.after(fixture.dispose);
   const root = fixture.manager.rootDirectory;
-  await writeFile(join(root, 'guide.md'), 'Base guidance');
+  if (!strategy) await writeFile(join(root, 'guide.md'), 'Base guidance');
   await writeFile(
     join(root, 'reflection.yaml'),
     JSON.stringify({
       trigger: { on: 'after-step', step: 'first' },
-      targets: {
-        include: { proposer: ['prompt'] },
-        parameters: {
-          proposer: {
-            '/historyWindow': { minimum: 0, maximum: 8 },
-            '/embedding/similarityThreshold': { minimum: 0.4, maximum: 0.9 },
+      targets: strategy
+        ? { parameters: { proposer: strategy.parameters } }
+        : {
+            include: { proposer: ['prompt'] },
+            parameters: {
+              proposer: {
+                '/historyWindow': { minimum: 0, maximum: 8 },
+                '/embedding/similarityThreshold': {
+                  minimum: 0.4,
+                  maximum: 0.9,
+                },
+              },
+            },
           },
-        },
-      },
       implementation: {
         ref: reflectionDefinition.id,
         config: { agentRef: 'editor' },
@@ -180,7 +197,7 @@ test('Reflection returns invalid numeric edits for correction and the next call 
   assert.deepEqual(revisions[0]!.changedBindings, ['proposer']);
   await assert.rejects(
     manager.reflection().apply(string(revisions[0]!.ref)),
-    /numeric binding parameters/,
+    /binding parameters/,
   );
   assert.equal(
     await readFile(join(manager.rootDirectory, 'guide.md'), 'utf8'),
@@ -213,4 +230,102 @@ test('reformatting the parameter file alone creates no revision', async (t) => {
   assert.equal(run?.status, 'no-change');
   assert.deepEqual(revisions, []);
   assert.deepEqual(object(output).after, object(output).before);
+});
+
+test('a plugin without resources can tune booleans and enums before its next call', async (t) => {
+  const messages: string[] = [];
+  const initial = { enabled: false, mode: 'fast', fixed: 'unchanged' };
+  const { manager, output, revisions } = await runEdit(
+    t,
+    async (directory, message) => {
+      messages.push(message);
+      const manifest = object(
+        JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8')),
+      );
+      assert.deepEqual(Object.keys(manifest), [parameter]);
+      const fields = object(object(manifest[parameter]).fields);
+      assert.deepEqual(fields['/enabled'], { type: 'boolean' });
+      const file = join(directory, parameter);
+      if (messages.length === 1)
+        assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {
+          '/enabled': false,
+          '/mode': 'fast',
+        });
+      await writeFile(
+        file,
+        JSON.stringify({
+          '/enabled': messages.length === 1 ? 'true' : true,
+          '/mode': messages.length === 2 ? 'debug' : 'precise',
+        }),
+      );
+    },
+    {
+      properties: {
+        enabled: { type: 'boolean', 'x-rsi-tunable': true },
+        mode: { enum: ['fast', 'precise', 'debug'], 'x-rsi-tunable': true },
+        fixed: { type: 'string' },
+      },
+      config: initial,
+      parameters: { '/enabled': {}, '/mode': { enum: ['fast', 'precise'] } },
+    },
+  );
+  assert.equal(messages.length, 3);
+  assert.match(messages[1]!, /boolean/);
+  assert.match(messages[2]!, /enum|allowed values/);
+  assert.deepEqual(output, {
+    before: initial,
+    after: { ...initial, enabled: true, mode: 'precise' },
+  });
+  assert.equal(revisions.length, 1);
+  assert.deepEqual(revisions[0]!.sourceRoots, []);
+  await assert.rejects(
+    manager.reflection().apply(string(revisions[0]!.ref)),
+    /binding parameters/,
+  );
+});
+
+test('Reflection enforces plugin and target schemas together and keeps paths and containers outside parameter edits', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      label: { type: 'string', pattern: '^[a-z]+$', 'x-rsi-tunable': true },
+      batch: { type: 'integer', multipleOf: 2, 'x-rsi-tunable': true },
+      path: { type: 'string', 'x-rsi-path': 'file', 'x-rsi-tunable': true },
+      agent: {
+        type: 'string',
+        'x-rsi-binding': 'contract.agent',
+        'x-rsi-tunable': true,
+      },
+      nested: { type: 'object', 'x-rsi-tunable': true },
+    },
+  };
+  const config = {
+    label: 'safe',
+    batch: 4,
+    path: 'guide.md',
+    agent: 'editor',
+    nested: { fixed: 1 },
+  };
+  const selected = selectParameters(schema, config, {
+    '/label': { pattern: '^s', maxLength: 5 },
+    '/batch': { minimum: 2 },
+  });
+  const edit = (patch: JsonObject) =>
+    applyParameterEdits(
+      JSON.stringify({ ...selected.values, ...patch }),
+      selected,
+      structuredClone(config),
+    );
+  assert.equal(edit({ '/label': 'short', '/batch': 8 }), true);
+  for (const value of ['s0', 'other', 'strength'])
+    assert.throws(
+      () => edit({ '/label': value }),
+      /Invalid Reflection parameter edit/,
+    );
+  assert.throws(() => edit({ '/batch': 3 }), /multiple/);
+  for (const pointer of ['/path', '/agent', '/nested', '/absent'])
+    assert.throws(
+      () => selectParameters(schema, config, { [pointer]: {} }),
+      /parameter|tunable/,
+    );
 });
