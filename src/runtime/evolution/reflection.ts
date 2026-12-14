@@ -10,7 +10,7 @@ import {
 } from '../../contracts/index.js';
 import { canonical, digest, object, string } from '../../shared/json.js';
 import {
-  editedParameterConfig,
+  applyParameterEdits,
   parameterPath,
   selectParameters,
   type SelectedParameters,
@@ -96,26 +96,31 @@ function manifestFor(
   return manifest;
 }
 
-function selectedEntries(
+function selectTargets(
   options: ReflectionOptions,
   bindings: string[],
-): EditableRoot[] {
-  return bindings.flatMap((key) => {
-    const binding = options.bindings[key]!;
-    const fields = selectedResourceFields(
-      options.getDefinition(binding.plugin).configSchema,
-      binding.config,
-      options.config.targets[key]!.resources,
-    );
-    return fields.map(({ pointer, kind }) => ({
-      binding: key,
-      pointer,
-      kind,
-      path:
-        options.sourceResources?.[key]?.[pointer] ??
-        string(pointerValue(binding.config, pointer)),
-    }));
-  });
+): { entries: EditableRoot[]; parameters: ParameterFiles } {
+  const entries: EditableRoot[] = [];
+  const parameters: ParameterFiles = new Map();
+  for (const key of bindings) {
+    const { plugin, config } = options.bindings[key]!;
+    const schema = options.getDefinition(plugin).configSchema;
+    const { resources, parameters: bounds } = options.config.targets[key]!;
+    const fields = selectedResourceFields(schema, config, resources);
+    for (const { pointer, kind, reference } of fields)
+      entries.push({
+        binding: key,
+        pointer,
+        kind,
+        path: options.sourceResources?.[key]?.[pointer] ?? string(reference),
+      });
+    if (bounds)
+      parameters.set(parameterPath(key), {
+        binding: key,
+        ...selectParameters(schema, config, bounds),
+      });
+  }
+  return { entries, parameters };
 }
 
 function selection(
@@ -288,15 +293,16 @@ function checkMembers(
             );
     }
 }
-function changedOwners(
+function changedConfigs(
   options: ReflectionOptions,
   roots: CoveringRoot[],
   parameters: ParameterFiles,
   oldFiles: Map<string, FileTreeFile>,
   newFiles: Map<string, FileTreeFile>,
-): { changedBindings: string[]; parameterConfigs: Map<string, JsonObject> } {
-  const changed = new Set<string>();
-  const parameterConfigs = new Map<string, JsonObject>();
+): Map<string, JsonObject> {
+  const configs = new Map<string, JsonObject>();
+  const draft = (key: string) =>
+    configs.get(key) ?? structuredClone(options.bindings[key]!.config);
   checkMembers(roots, newFiles);
   for (const path of new Set([...oldFiles.keys(), ...newFiles.keys()])) {
     const before = oldFiles.get(path),
@@ -332,23 +338,16 @@ function changedOwners(
       );
     }
     if (parameter) {
-      const binding = options.bindings[parameter.binding]!;
-      const config = editedParameterConfig(
-        content,
-        parameter,
-        options.getDefinition(binding.plugin).configSchema,
-        binding.config,
-      );
-      if (config) {
-        changed.add(parameter.binding);
-        parameterConfigs.set(parameter.binding, config);
-      }
+      const config = draft(parameter.binding);
+      if (applyParameterEdits(content, parameter, config))
+        configs.set(parameter.binding, config);
     } else if (root) {
       for (const member of root.members)
-        if (covers(root, member, path)) changed.add(member.binding);
+        if (covers(root, member, path))
+          configs.set(member.binding, draft(member.binding));
     }
   }
-  return { changedBindings: [...changed].sort(), parameterConfigs };
+  return configs;
 }
 
 /** Publish only complete projection directories so interruption cannot strand a partial revision. */
@@ -437,21 +436,7 @@ async function reviseResources(
   let parent = existingHead
     ? await options.context.facts.read('revisions', existingHead)
     : null;
-  const entries = selectedEntries(options, bindings);
-  const parameters: ParameterFiles = new Map();
-  for (const key of bindings) {
-    const bounds = options.config.targets[key]!.parameters;
-    if (!bounds) continue;
-    const binding = options.bindings[key]!;
-    parameters.set(parameterPath(key), {
-      binding: key,
-      ...selectParameters(
-        options.getDefinition(binding.plugin).configSchema,
-        binding.config,
-        bounds,
-      ),
-    });
-  }
+  const { entries, parameters } = selectTargets(options, bindings);
   const targetRules = parameters.size ? options.config.targets : null;
   let roots = parent ? parseCoveringRoots(parent.sourceRoots) : [];
   if (
@@ -514,8 +499,8 @@ async function reviseResources(
   assertScope();
   const artifacts = options.context.artifacts;
   const oldFiles = parseFiles(await artifacts.readJson(before));
-  async function owners(artifactRef: string) {
-    return changedOwners(
+  async function readChanges(artifactRef: string) {
+    return changedConfigs(
       options,
       roots,
       parameters,
@@ -529,7 +514,7 @@ async function reviseResources(
     .map((root) => root.artifactPath);
   const validateResourceEdit = Object.assign(
     async (artifactRef: string) => {
-      await owners(artifactRef);
+      await readChanges(artifactRef);
     },
     {
       directoryRootsFor(constraints: JsonObject) {
@@ -551,23 +536,26 @@ async function reviseResources(
   if (canonical(proposal.parentRevisionRefs) !== canonical(parents))
     throw new Error('Reflection parent revisions differ');
   const after = string(proposal.resourceRef);
-  const { changedBindings, parameterConfigs } = await owners(after);
-  if (!changedBindings.length) return finish('no-change', { parents, reason });
+  const configs = await readChanges(after);
+  if (!configs.size) return finish('no-change', { parents, reason });
   const revision =
     'revision-' + digest({ parentRef, after, evolutionId: identity });
   const permanent = await materializeRevision(options, revision, after, roots);
+  for (const root of roots)
+    for (const member of root.members) {
+      const config = configs.get(member.binding);
+      if (config)
+        assignPointer(
+          config,
+          member.pointer,
+          join(permanent, memberPath(root, member)),
+        );
+    }
+  const changedBindings = [...configs.keys()].sort();
   const changes: Record<string, Binding> = {};
   for (const key of changedBindings) {
-    const binding = options.bindings[key]!,
-      config = parameterConfigs.get(key) ?? structuredClone(binding.config);
-    for (const root of roots)
-      for (const member of root.members)
-        if (member.binding === key)
-          assignPointer(
-            config,
-            member.pointer,
-            join(permanent, memberPath(root, member)),
-          );
+    const binding = options.bindings[key]!;
+    const config = configs.get(key)!;
     validate(
       options.getDefinition(binding.plugin).configSchema,
       config,
