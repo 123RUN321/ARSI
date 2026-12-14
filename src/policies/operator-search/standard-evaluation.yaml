@@ -1,0 +1,5 @@
+steps: []
+output:
+  action: evaluate
+  candidateRef: ${{ state.currentCandidate }}
+  caseIds: ${{ config.caseIds }}

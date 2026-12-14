@@ -243,12 +243,16 @@ steps:
               if: ${{ steps.propose.output.status == 'created' }}
               then:
                 steps:
+                  - id: evaluate_input
+                    type: if
+                    if: ${{ get(steps.evaluate_baseline.output, 'recordedRanking', false) }}
+                    then:
+                      $ref: ./paired-evaluation.yaml
+                    else:
+                      $ref: ./standard-evaluation.yaml
                   - id: evaluate
                     use: evaluator
-                    with:
-                      action: evaluate
-                      candidateRef: ${{ state.currentCandidate }}
-                      caseIds: ${{ config.caseIds }}
+                    with: ${{ steps.evaluate_input.output }}
                     type: invoke
                   - id: verify_evaluate_format
                     type: if
@@ -307,12 +311,16 @@ steps:
                                 currentCandidate: ${{ steps.repair.output.candidateRef }}
                                 attemptCandidates: ${{ append(state.attemptCandidates, steps.repair.output.candidateRef) }}
                               type: state
+                            - id: repair_evaluate_input
+                              type: if
+                              if: ${{ get(steps.evaluate_baseline.output, 'recordedRanking', false) }}
+                              then:
+                                $ref: ./paired-evaluation.yaml
+                              else:
+                                $ref: ./standard-evaluation.yaml
                             - id: repair_evaluate
                               use: evaluator
-                              with:
-                                action: evaluate
-                                candidateRef: ${{ state.currentCandidate }}
-                                caseIds: ${{ config.caseIds }}
+                              with: ${{ steps.repair_evaluate_input.output }}
                               type: invoke
                             - id: verify_repair_evaluate_format
                               type: if
@@ -560,12 +568,16 @@ steps:
         if: ${{ steps.metrics_propose.output.status == 'created' }}
         then:
           steps:
+            - id: metrics_evaluate_input
+              type: if
+              if: ${{ get(steps.evaluate_baseline.output, 'recordedRanking', false) }}
+              then:
+                $ref: ./paired-evaluation.yaml
+              else:
+                $ref: ./standard-evaluation.yaml
             - id: metrics_evaluate
               use: evaluator
-              with:
-                action: evaluate
-                candidateRef: ${{ state.currentCandidate }}
-                caseIds: ${{ config.caseIds }}
+              with: ${{ steps.metrics_evaluate_input.output }}
               type: invoke
             - id: verify_metrics_evaluate_format
               type: if
@@ -626,12 +638,16 @@ steps:
                           currentCandidate: ${{ steps.metrics_repair.output.candidateRef }}
                           attemptCandidates: ${{ append(state.attemptCandidates, steps.metrics_repair.output.candidateRef) }}
                         type: state
+                      - id: metrics_repair_evaluate_input
+                        type: if
+                        if: ${{ get(steps.evaluate_baseline.output, 'recordedRanking', false) }}
+                        then:
+                          $ref: ./paired-evaluation.yaml
+                        else:
+                          $ref: ./standard-evaluation.yaml
                       - id: metrics_repair_evaluate
                         use: evaluator
-                        with:
-                          action: evaluate
-                          candidateRef: ${{ state.currentCandidate }}
-                          caseIds: ${{ config.caseIds }}
+                        with: ${{ steps.metrics_repair_evaluate_input.output }}
                         type: invoke
                       - id: verify_metrics_repair_evaluate_format
                         type: if
@@ -827,12 +843,25 @@ steps:
         else:
           steps: []
         type: if
+  - id: delivery_input
+    type: if
+    if: ${{ get(steps.evaluate_baseline.output, 'recordedRanking', false) }}
+    then:
+      steps: []
+      output:
+        action: full-call
+        candidateRef: ${{ state.bestCandidateRef }}
+        caseIds: ${{ config.caseIds }}
+        pairedIncumbentMeasurementRef: ${{ steps.full_call_baseline.output.measurementRef }}
+    else:
+      steps: []
+      output:
+        action: full-call
+        candidateRef: ${{ state.bestCandidateRef }}
+        caseIds: ${{ config.caseIds }}
   - id: evaluate_final
     use: evaluator
-    with:
-      action: full-call
-      candidateRef: ${{ state.bestCandidateRef }}
-      caseIds: ${{ config.caseIds }}
+    with: ${{ steps.delivery_input.output }}
     type: invoke
   - id: verify_evaluate_final_format
     type: if

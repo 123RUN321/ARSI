@@ -5,11 +5,13 @@ export type OperatorbenchInput =
       action: 'evaluate';
       candidateRef: string;
       caseIds: string[];
+      pairedIncumbentMeasurementRef?: string;
     }
   | {
       action: 'full-call';
       candidateRef: string;
       caseIds: string[];
+      pairedIncumbentMeasurementRef?: string;
     }
   | {
       action: 'profile';
@@ -22,6 +24,7 @@ export type OperatorbenchOutput =
       action: 'evaluate';
       measurementRef: string;
       format?: 'ascendc' | 'triton-ascend';
+      recordedRanking?: true;
     }
   | { action: 'full-call'; measurementRef: string; precisionPassed: boolean }
   | {
@@ -47,7 +50,9 @@ export const operatorbenchContract = defineContract({
         action: { const: action },
         ...(action === 'profile'
           ? { assessmentMeasurementRef: { type: 'string', minLength: 1 } }
-          : {}),
+          : {
+              pairedIncumbentMeasurementRef: { type: 'string', minLength: 1 },
+            }),
       },
       required: [
         'action',
@@ -68,7 +73,10 @@ export const operatorbenchContract = defineContract({
           ? { precisionPassed: { type: 'boolean' } }
           : {}),
         ...(action === 'evaluate'
-          ? { format: { enum: ['ascendc', 'triton-ascend'] } }
+          ? {
+              format: { enum: ['ascendc', 'triton-ascend'] },
+              recordedRanking: { const: true },
+            }
           : {}),
         ...(action === 'profile'
           ? { collectionStatus: { enum: ['completed', 'unavailable'] } }

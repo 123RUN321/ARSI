@@ -129,6 +129,40 @@ if (request.operation === 'full-call') {
     samplesMs: failed || infra ? [] : Array(request.repeat).fill(fullMs),
     meanMs: failed || infra ? null : fullMs,
   };
+  if (request.recordedTiming && !failed && !infra) {
+    const { incumbent, profileLayouts } = request.recordedTiming;
+    const replay = result.fullCall;
+    replay.warmupSamplesMs = Array(request.warmup).fill(fullMs);
+    if (incumbent) {
+      const control = Number(
+        /fixture:control=(\d+)/u.exec(source)?.[1] ?? fullMs,
+      );
+      const order = (count) =>
+        Array.from({ length: count }, (_, i) => (i % 2 ? 'BA' : 'AB'));
+      replay.paired = {
+        ...incumbent,
+        runtimeSha256: 'e'.repeat(64),
+        samplesMs: Array(request.repeat).fill(control),
+        warmupSamplesMs: Array(request.warmup).fill(control),
+        meanMs: control,
+        order: order(request.repeat),
+        warmupOrder: order(request.warmup),
+      };
+    }
+    if (profileLayouts)
+      replay.layouts = [
+        {
+          key: 'contiguous',
+          representative: replay.invocationIds[0],
+          invocationIds: replay.invocationIds,
+          samples: Array(request.repeat).fill({
+            resetUs: 1,
+            submitUs: 2,
+            deviceUs: 3,
+          }),
+        },
+      ];
+  }
 } else if (!incorrect && !unavailable) {
   const samples = {};
   for (const [name, meanMs] of [

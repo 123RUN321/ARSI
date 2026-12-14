@@ -1135,6 +1135,66 @@ test('budget failure delivers a materializable incumbent before its final assess
   assert.deepEqual(await f.manager.get(id), running);
 });
 
+// The historical baseline is 10 ms. Only the paired control captures the drift.
+for (const [duration, control, threshold, ranked, accepted] of [
+  [11, 12, 0.02, true, true],
+  [11, 12, 0.15, true, false],
+  [9, 9, 0.02, false, false],
+] as const) {
+  test(`paired replay ranks ${duration} vs ${control} ms and delivers with threshold ${threshold}`, async (t) => {
+    const f = await setup(t, {
+      format: 'ascendc',
+      maxAttempts: 1,
+      markers: [
+        `fixture:latency=8 fixture:full-call=${duration} fixture:control=${control}`,
+      ],
+    });
+    const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
+    const bindings = object(recipe.bindings);
+    const evaluator = object(object(bindings.evaluator).config);
+    Object.assign(object(evaluator.task), {
+      recordedRanking: true,
+      profileLayouts: true,
+    });
+    object(object(bindings.selector).config).minRelativeImprovement = 0.02;
+    bindings.deliverySelector = {
+      config: { minRelativeImprovement: threshold },
+    };
+    await writeFile(f.recipePath, stringify(recipe));
+
+    const experiment = await f.manager.run(f.recipePath, {
+      id: 'recorded-ranking',
+    });
+    assert.equal(experiment.status, 'succeeded');
+    const output = object(experiment.output);
+    const delivery = object(output.delivery);
+    const initial = object(experiment.application).initialCandidateRef;
+    assert.equal(delivery.rankedCandidateRef !== initial, ranked);
+    assert.equal(delivery.accepted, accepted);
+    assert.equal(output.finalValidity, 'valid');
+    assert.equal(output.finalMeasurementRef, delivery.candidateMeasurementRef);
+    assert.equal(
+      output.bestCandidateRef,
+      accepted ? delivery.rankedCandidateRef : initial,
+    );
+    assert.equal(
+      output.bestMeasurementRef,
+      accepted
+        ? delivery.candidateMeasurementRef
+        : delivery.baselineMeasurementRef,
+    );
+    const selected = await f.manager.facts.read(
+      'measurements',
+      string(output.bestMeasurementRef),
+    );
+    assert.equal(selected.candidateRef, output.bestCandidateRef);
+    assert.equal(
+      object(object(object(selected.metrics).fullCallMeanMs).value).value,
+      accepted ? duration : 10,
+    );
+  });
+}
+
 for (const [marker, milliseconds, accepted] of [
   ['fixture:full-call=9', 9, true],
   ['fixture:full-call=15', 15, false],
@@ -1229,7 +1289,15 @@ function omitEvaluatorFormat(t: TestContext): void {
       return {
         ...operation,
         async execute(...call: Parameters<typeof operation.execute>) {
+          // Strict legacy bindings reject unknown properties even if the value is null.
+          if (call[0].action !== 'profile')
+            assert.deepEqual(Object.keys(call[0]).sort(), [
+              'action',
+              'candidateRef',
+              'caseIds',
+            ]);
           const output = await operation.execute(...call);
+          assert.equal('recordedRanking' in output, false);
           if (output.action === 'evaluate') delete output.format;
           return output;
         },

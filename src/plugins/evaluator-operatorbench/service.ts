@@ -20,6 +20,13 @@ import { digest, object, string } from '../../shared/json.js';
 import { compareFilePaths } from '../../shared/paths.js';
 import { sourceIdentity } from '../shared/evaluator-adapter/identity.js';
 import { archiveItemExecution } from '../shared/evaluator-adapter/measurement.js';
+import {
+  readAssessment,
+  readOperatorCandidate,
+  readOperatorSource,
+  operatorScalar,
+  readOperatorArtifact,
+} from '../shared/operator-attempt/service.js';
 import { prepareOperatorCase } from './kernel-input.js';
 import { loadOperatorTask } from '../shared/operator-task.js';
 import {
@@ -39,7 +46,7 @@ import { plain } from '../shared/evaluator-adapter/data.js';
 import { adaptSdkResult, type SdkOperatorResult } from './result.js';
 import { profileConditions, readProfileAssessment } from './conditions.js';
 import { recordSdkMeasurement } from './measurement.js';
-import type { OperatorbenchConfig } from './schema.js';
+import { checkRecordedTask, type OperatorbenchConfig } from './schema.js';
 import { cleanupEvaluatorBinding } from '../shared/evaluator-adapter/cleanup.js';
 import { operatorbenchDoctor } from './doctor.js';
 
@@ -53,10 +60,11 @@ export async function createOperatorbench(
     cleanupEvaluatorBinding(request, 'kernel'),
   );
   const taskDirectory = config.task.directory;
-  const { cases, taskDigest } = await loadOperatorTask(
+  const { cases, taskDigest, replay } = await loadOperatorTask(
     taskDirectory,
     config.task.requireReplay,
   );
+  checkRecordedTask(config.task, !!replay);
   const adapterDigest = await sourceIdentity(import.meta.url, [
     './service',
     './schema',
@@ -66,6 +74,12 @@ export async function createOperatorbench(
     './measurement',
     './measurement-schema',
     '../shared/operator-task',
+    ...(config.task.recordedRanking
+      ? [
+          '../shared/operator-attempt/service',
+          '../shared/metric-decision/paired',
+        ]
+      : []),
     '../shared/evaluator-adapter/configuration',
     '../shared/evaluator-adapter/data',
     '../shared/kernel-execution',
@@ -108,6 +122,21 @@ export async function createOperatorbench(
       const task = await loadOperatorTask(taskDirectory);
       if (task.taskDigest !== taskDigest)
         throw new Error('Operator task changed after loading');
+      const recorded =
+        config.task.recordedRanking && input.action !== 'profile'
+          ? {
+              profileLayouts:
+                input.action === 'evaluate' &&
+                config.task.profileLayouts === true,
+              ...(input.pairedIncumbentMeasurementRef && {
+                incumbent: await loadIncumbent(
+                  input.pairedIncumbentMeasurementRef,
+                  context,
+                  taskDigest,
+                ),
+              }),
+            }
+          : undefined;
       return context.withInstance(
         input.candidateRef,
         'kernel-source',
@@ -134,6 +163,7 @@ export async function createOperatorbench(
               : undefined;
           const prepared = await prepareOperatorCase({
             ...(assessedHotspots && { assessedHotspots }),
+            ...(recorded && { recorded }),
             task,
             selected,
             execution,
@@ -269,11 +299,47 @@ export async function createOperatorbench(
                   action: 'evaluate',
                   measurementRef,
                   format: execution.format,
+                  ...(recorded && { recordedRanking: true as const }),
                 };
         },
       );
     },
     async dispose() {},
+  };
+}
+
+async function loadIncumbent(
+  ref: string,
+  context: RuntimeContext,
+  taskDigest: string,
+) {
+  const existing = await context.readMeasurement(ref);
+  const candidate = await readOperatorCandidate(
+    string(existing.candidateRef),
+    context,
+  );
+  const measurement = await readAssessment(ref, candidate.ref, context);
+  const conditions = await readOperatorArtifact(
+    measurement,
+    'conditions',
+    context,
+  );
+  if (
+    conditions.taskDigest !== taskDigest ||
+    measurement.coverage !== 'complete' ||
+    operatorScalar(measurement, 'candidateValid') !== 1
+  )
+    throw new Error(
+      'Paired incumbent requires a valid measured version of the same task',
+    );
+  const source = await readOperatorSource(candidate, measurement, context);
+  if (Object.keys(source.files).length !== 1)
+    throw new Error('Paired timing requires one source file');
+  return {
+    measurementRef: ref,
+    candidateRef: candidate.ref,
+    source: source.source,
+    sha256: source.identity.sourceDigest,
   };
 }
 

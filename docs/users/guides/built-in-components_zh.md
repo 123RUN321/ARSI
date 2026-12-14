@@ -73,6 +73,14 @@ Application 根据初始内容创建候选版本，检查并提交修改，并�
 
 实录算子任务的输入支持 `float16`、`bfloat16`、`float32`、`int32` 和 `int64`。每个输入按录制时的 dtype 声明，输出契约支持 `float16`、`bfloat16` 和 `float32`。
 
+在单文件 Ascend C 任务中，可将 `bindings.evaluator.config.task.recordedRanking` 设为 `true`。需要支持录制计时的 Evaluator 和锁定的 `replay.py`。任务适配器通过 `isolate_incumbent(source)` 隔离当前版本的入口符号。严格验收通过后，搜索用全部录制调用的均值作为 `latencyMeanMs`，交付使用 `fullCallMeanMs`。原始单场景数据留在 SDK 证据里，不用于计算全调用的参考加速比。
+
+启动前先运行 Doctor。录制计时需要 SDK 导出 `parseKernelRecordedTiming`。基线评测仅在启用时声明配对评分。省略这两个选项时，策略保持原有的评测请求格式。
+
+搜索时用 `selector.metric` 最小化 `latencyMeanMs`，并设置 `candidateValid` 前置条件。交付沿用固定规则。如需两个阶段的耗时降幅都严格超过 2%，分别在 `bindings.selector.config` 和 `bindings.deliverySelector.config` 下设置 `minRelativeImprovement: 0.02`，保留原有交付平局规则。每次评测交错运行两个版本，会增加设备工作量。
+
+可额外启用同一任务下的 `profileLayouts`。适配器须提供 `layout_key(problem, invocation_id)`。每组首条调用提供频次、复位、提交和设备耗时等诊断信息。布局分组不改变全量计时顺序和频次，诊断值不能替代硬件指标引用。
+
 `policy.operator-search` 按算子格式从 `prompts-triton/` 或 `prompts-ascendc/` 加载提示词。要覆盖 Proposer 或 Summarizer 的提示词，在 Recipe 中设置 `bindings.proposer.config.promptsDirectory` 或 `bindings.summarizer.config.promptFile`。
 
 对于 Triton，静态诊断发现任务划分问题后，可以在 Target 授权范围内同步调整启动网格和内核。只有在所有支持的调用中都恰好执行一次的循环才可以直接移除。指标优化从已验证的当前最优候选出发，参考历史失败记录。修复阶段从失败候选出发。

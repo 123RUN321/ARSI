@@ -1,3 +1,7 @@
+import {
+  pairedScalarId,
+  pairedScalarSchema,
+} from '../../src/plugins/shared/metric-decision/paired.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -848,4 +852,76 @@ test('delivery selector can accept equality while requiring a configured improve
     ).accepted,
     true,
   );
+});
+
+test('recorded ranking compares against the paired control and rejects a stale control', async () => {
+  const f = await selectionFixture();
+  for (const metric of ['latencyMeanMs', 'fullCallMeanMs']) {
+    const definitionRef = await f.put({
+      id: metric,
+      description: metric,
+      unit: 'ms',
+      valueKind: 'scalar',
+      version: 1,
+      aggregation: 'mean',
+      mapping: metric,
+    });
+    const measured = (
+      ref: string,
+      value: number,
+      extensions: JsonObject[] = [],
+    ) =>
+      f.measured(ref, undefined, 1, {
+        extensions,
+        metrics: {
+          candidateValid: f.validity(1),
+          [metric]: { ...f.validity(value), definitionRef },
+        },
+      });
+    measured('before', 15);
+    const select = async (
+      meanMs: number,
+      measurementRef = 'before',
+      candidateSamples = [meanMs, meanMs],
+    ) => {
+      const artifactRef = await f.put({
+        metric,
+        measurementRef,
+        candidateRef: 'candidate-before',
+        controlSamples: [9, 11],
+        candidateSamples,
+      });
+      measured('after', meanMs, [
+        typedArtifact(pairedScalarId, pairedScalarSchema, artifactRef),
+      ]);
+      const selector = await metricSelectorDefinition.create(
+        {
+          metric,
+          direction: 'minimize',
+          minRelativeImprovement: 0.02,
+          ...correctness,
+        },
+        f.services,
+      );
+      try {
+        return await selector.execute(
+          {
+            incumbentMeasurementRef: 'before',
+            candidateMeasurementRef: 'after',
+          },
+          f.services,
+        );
+      } finally {
+        await selector.dispose();
+      }
+    };
+    assert.equal((await select(9.8)).accepted, false);
+    assert.equal((await select(11)).accepted, false);
+    const accepted = await select(9.79);
+    assert.equal(accepted.accepted, true);
+    assert.equal(accepted.incumbentValue, 10);
+    await assert.rejects(select(9, 'stale'), /Paired timing/);
+    await assert.rejects(select(9, 'before', [9]), /Paired timing/);
+    await assert.rejects(select(9, 'before', [8, 8]), /Paired timing/);
+  }
 });

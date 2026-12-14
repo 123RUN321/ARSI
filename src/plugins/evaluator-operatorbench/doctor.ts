@@ -5,6 +5,7 @@ import type { SdkEvaluatorConfig } from '../shared/evaluator-adapter/configurati
 import { sdkDoctorRules } from '../shared/evaluator-adapter/doctor.js';
 import type { SdkDoctorRunner } from '../shared/evaluator-adapter/doctor-sdk.js';
 import { loadOperatorTask } from '../shared/operator-task.js';
+import { checkRecordedTask } from './schema.js';
 import { prepareEvaluationConfig } from './service.js';
 
 async function prepareOperatorbenchConfig(
@@ -14,6 +15,11 @@ async function prepareOperatorbenchConfig(
   const task = await loadOperatorTask(
     string(config.directory, 'task.directory'),
     config.requireReplay === true,
+  );
+  checkRecordedTask(
+    config,
+    !!task.replay,
+    context.recipe.application.config.format,
   );
   return prepareEvaluationConfig(context.binding.config, {
     selected: task.cases[0]!,

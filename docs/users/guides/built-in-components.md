@@ -73,6 +73,14 @@ An Application initializes candidate versions, validates and commits changes, an
 
 A recorded kernel task accepts `float16`, `bfloat16`, `float32`, `int32`, and `int64` inputs. Declare each input’s recorded dtype. The output contract accepts `float16`, `bfloat16`, and `float32`.
 
+For a single-file Ascend C task, enable `bindings.evaluator.config.task.recordedRanking` with an Evaluator that supports recorded timing and a locked `replay.py` adapter. Implement `isolate_incumbent(source)` to isolate the incumbent symbols. After strict checks, search ranks the full recorded workload using `latencyMeanMs`. Delivery uses `fullCallMeanMs`. The original single-scenario evidence stays in the SDK result and does not define a speedup for this workload.
+
+Run Doctor before starting. Recorded ranking requires an SDK that exports `parseKernelRecordedTiming`. The baseline advertises paired scoring only when enabled. With both options omitted the policy keeps the original evaluator request shape.
+
+For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
+
+Optionally enable `profileLayouts` on the same task and implement `layout_key(problem, invocation_id)`. The first call of each group provides diagnostic reset, submission and device times alongside group frequency. Grouping preserves order and multiplicity for full workload ranking. Diagnostic aggregates cannot serve as hardware counter citations.
+
 `policy.operator-search` loads prompts from `prompts-triton/` or `prompts-ascendc/` according to the kernel format. To override the Proposer or Summarizer prompts, set `bindings.proposer.config.promptsDirectory` or `bindings.summarizer.config.promptFile` in the Recipe.
 
 For Triton, a static work-partition diagnosis can lead to coordinated grid and kernel changes within the Target. Removing a loop requires a single iteration across all supported calls. Metrics proposals start from the verified incumbent and use failed attempts as history. Repair starts from the failed candidate.

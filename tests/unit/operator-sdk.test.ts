@@ -226,6 +226,74 @@ test('operator SDK configuration runs the actual kernel SDK with only the device
   assert.equal(adapted.candidateMs, 8);
   assert.equal(adapted.referenceMs, 16);
   assert.equal(adapted.profile, null);
+  const ranked = JSON.parse(JSON.stringify(result));
+  const receipt = ranked.snapshot.records[0].verdict.details;
+  const replaySha256 = 'd'.repeat(64);
+  const opponent = {
+    candidateRef: 'base',
+    measurementRef: 'm-base',
+    sha256: 'a'.repeat(64),
+  };
+  ranked.snapshot.run.source.files.push({
+    path: 'data/replay.py',
+    sha256: replaySha256,
+  });
+  const replayCase = {
+    ...prepared,
+    replaySha256,
+    recorded: { profileLayouts: false },
+  };
+  assert.throws(
+    () => adaptSdkResult(ranked, replayCase),
+    /Recorded ranking receipt/,
+  );
+  receipt.recordedTiming = {
+    protocol: 'kernel-full-call/v1',
+    candidateSha256,
+    fullCall: {
+      caseId: 'fixed',
+      seed: 42,
+      replaySha256,
+      precisionPassed: true,
+      invocationIds: ['0', '1'],
+      repeat: 2,
+      samplesMs: [2, 4],
+      meanMs: 3,
+      warmupSamplesMs: [1],
+    },
+  };
+  const baseline = adaptSdkResult(ranked, replayCase);
+  assert.equal(baseline.candidateMs, 3);
+  assert.equal(baseline.speedup, null);
+  receipt.recordedTiming.fullCall.layoutUnavailable = 'unsupported-layout';
+  const partial = adaptSdkResult(ranked, {
+    ...replayCase,
+    recorded: { profileLayouts: true },
+  });
+  assert.equal(partial.candidateMs, 3);
+  delete receipt.recordedTiming.fullCall.layoutUnavailable;
+  const pairedCase = {
+    ...replayCase,
+    recorded: { profileLayouts: false, incumbent: opponent },
+  };
+  ranked.snapshot.run.source.files.push({
+    path: 'data/incumbent.py',
+    sha256: opponent.sha256,
+  });
+  assert.throws(() => adaptSdkResult(ranked, pairedCase), /timing evidence/);
+  receipt.recordedTiming.fullCall.paired = {
+    ...opponent,
+    meanMs: 5,
+    samplesMs: [4, 6],
+    order: ['AB', 'BA'],
+  };
+  const paired = adaptSdkResult(ranked, pairedCase);
+  assert.deepEqual(paired.conditions, baseline.conditions);
+  receipt.recordedTiming.fullCall.paired.measurementRef = 'wrong';
+  assert.throws(
+    () => adaptSdkResult(ranked, pairedCase),
+    /Incumbent measurement/,
+  );
   const changedSingle = JSON.parse(JSON.stringify(result));
   changedSingle.snapshot.run.source.files.find(
     (file: { path: string }) => file.path === `data/candidate/${sourcePath}`,

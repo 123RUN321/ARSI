@@ -1,3 +1,4 @@
+import { pairedBaseline } from '../metric-decision/paired.js';
 import { metricDecisionSchema } from '../metric-decision/index.js';
 import type {
   RuntimeContext,
@@ -319,6 +320,10 @@ export async function createMetricSelection(
             assertComparable(a, b, 'Measurement points');
         }
         objective = await comparableValues(services, a, b, metric, statistic);
+        if (itemId === undefined && statistic === undefined)
+          objective.before =
+            (await pairedBaseline(context, before, after, metric)) ??
+            objective.before;
       } else {
         const incumbent = await comparableValues(
           services,
