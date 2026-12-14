@@ -104,6 +104,10 @@ async function runSessionAttempt(
   let response = '';
   let result: AgentOutput | undefined;
   const resumable = shouldRetainAgentSession(request, options.context);
+  const dynamicTools = request.tools?.map((tool) => ({
+    type: 'function',
+    ...tool,
+  }));
   const platform = process.platform;
   const writable =
     writableAgentProject in options.context &&
@@ -129,14 +133,7 @@ async function runSessionAttempt(
           ? { threadId: request.sessionId }
           : {
               ephemeral: !hasRoles && !resumable,
-              ...(request.tools?.length
-                ? {
-                    dynamicTools: request.tools.map((tool) => ({
-                      type: 'function',
-                      ...tool,
-                    })),
-                  }
-                : {}),
+              ...(dynamicTools?.length ? { dynamicTools } : {}),
             }),
         ...policy,
       },
@@ -281,8 +278,9 @@ async function runSessionAttempt(
         try {
           if (params.threadId !== threadId || params.namespace != null)
             throw new Error('Task tool call belongs to a different scope');
+          const name = string(params.tool);
           const value = await options.context.callAgentTool(
-            string(params.tool),
+            name,
             object(params.arguments),
           );
           text = typeof value === 'string' ? value : JSON.stringify(value);
