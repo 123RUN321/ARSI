@@ -122,6 +122,10 @@ require:
 defaults:
   reflection: { configFile: ./reflection.yaml }
   bindings:
+    evaluator:
+      plugin: evaluator.operatorbench
+      config:
+        task: { requireReplay: true }
     deliverySelector:
       plugin: selector.metric
       config:

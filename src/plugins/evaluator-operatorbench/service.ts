@@ -53,7 +53,10 @@ export async function createOperatorbench(
     cleanupEvaluatorBinding(request, 'kernel'),
   );
   const taskDirectory = config.task.directory;
-  const { cases, taskDigest } = await loadOperatorTask(taskDirectory);
+  const { cases, taskDigest } = await loadOperatorTask(
+    taskDirectory,
+    config.task.requireReplay,
+  );
   const adapterDigest = await sourceIdentity(import.meta.url, [
     './service',
     './schema',

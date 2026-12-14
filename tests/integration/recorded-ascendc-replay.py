@@ -20,8 +20,9 @@ prepare_calls = runpy.run_path(
 
 
 class RecordedWriteback(unittest.TestCase):
-    def prepare(self, invoke, reference=None):
-        out = torch.tensor([0.0, 1.0, 0.0])[1:2]
+    def prepare(self, invoke, reference=None, *, inputs=(), kwargs=None, storage=None):
+        storage = torch.tensor([0.0, 1.0, 0.0]) if storage is None else storage
+        out = storage[1:2]
         other = torch.zeros(2)
         outputs = (out, other)
         with TemporaryDirectory() as directory:
@@ -31,7 +32,7 @@ class RecordedWriteback(unittest.TestCase):
                 _ASCENDC_INVOCATION_COUNT=1,
                 get_ascendc_invocation=lambda _: {
                     "index": 0, "output": outputs, "has_output_init": True,
-                    "reference_path": path, "args": outputs, "kwargs": {},
+                    "reference_path": path, "args": (*inputs, *outputs), "kwargs": kwargs or {},
                 },
             )
             candidate = SimpleNamespace(ascendc_build_once=lambda: None, _ascendc_impl=invoke)
@@ -78,6 +79,41 @@ class RecordedWriteback(unittest.TestCase):
         self.assertEqual(original_address, result[0].data_ptr())
         with self.assertRaises(AssertionError):
             verify(result)
+
+    def test_correct_outputs_do_not_excuse_read_only_input_mutation(self):
+        def mutate(x, a, b):
+            x.add_(1)
+            return a.add_(2), b.add_(1)
+
+        _, (_, reset, invoke, verify) = self.prepare(mutate, inputs=(torch.ones(2),))
+        reset()
+        with self.assertRaisesRegex(AssertionError, "input"):
+            verify(invoke())
+
+    def test_keyword_input_rebinding_is_rejected_even_for_equal_values(self):
+        def rebind(a, b, *, tensors):
+            tensors[0].set_(tensors[0].clone())
+            return a.add_(2), b.add_(1)
+
+        _, (_, reset, invoke, verify) = self.prepare(rebind, kwargs={"tensors": [torch.ones(2)]})
+        reset()
+        with self.assertRaisesRegex(AssertionError, "input"):
+            verify(invoke())
+
+    def test_only_the_output_region_of_shared_storage_is_writable(self):
+        storage = torch.tensor([0.0, 1.0, 0.0])
+
+        def update(x, a, b):
+            x[1].add_(2)
+            return a, b.add_(1)
+
+        _, (_, reset, invoke, verify) = self.prepare(update, inputs=(storage,), storage=storage)
+        reset()
+        verify(invoke())
+        reset()
+        storage[0].add_(1)
+        with self.assertRaisesRegex(AssertionError, "input"):
+            verify(invoke())
 
     def test_malformed_reference_fails_during_preparation(self):
         for wrong in ([1], torch.zeros(3), torch.zeros(2, dtype=torch.int32), torch.full((2,), float("nan"))):

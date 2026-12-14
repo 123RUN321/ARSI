@@ -19,6 +19,36 @@ def buffer_layout(tensor):
     )
 
 
+def argument_tensors(value):
+    if isinstance(value, torch.Tensor):
+        yield value
+    elif isinstance(value, (tuple, list, dict)):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from argument_tensors(item)
+
+
+def input_snapshots(invocation, outputs):
+    # An input view can overlap an output without making the whole allocation writable.
+    seen = {id(output) for output in outputs}
+    for tensor in argument_tensors((invocation["args"], invocation["kwargs"])):
+        if id(tensor) in seen:
+            continue
+        seen.add(id(tensor))
+        layout = buffer_layout(tensor)
+        mask = None
+        for output in outputs:
+            if buffer_layout(output)[:3] != layout[:3]:
+                continue
+            if mask is None:
+                slots = tensor.untyped_storage().nbytes() // tensor.element_size()
+                mask = torch.ones(slots, dtype=torch.bool, device="cpu")
+            mask.as_strided(output.shape, output.stride(), output.storage_offset()).fill_(False)
+        if mask is not None:
+            mask = mask.as_strided(tensor.shape, tensor.stride(), tensor.storage_offset())
+        snapshot = tensor.detach().to(device="cpu", copy=True)
+        yield tensor, layout, mask, snapshot if mask is None else snapshot[mask]
+
+
 def prepare_calls(candidate, problem, *, case_id, seed, rtol, atol):
     if case_id != "recorded":
         raise ValueError(f"Unknown recorded case {case_id}")
@@ -27,6 +57,7 @@ def prepare_calls(candidate, problem, *, case_id, seed, rtol, atol):
     def unit(index):
         invocation = problem.get_ascendc_invocation(index)
         outputs = tensors(invocation["output"])
+        inputs = tuple(input_snapshots(invocation, outputs))
         # Retain the caller's views even if the candidate rebinds a Tensor with set_().
         caller_views = tuple(t.detach() for t in outputs)
         layouts = tuple(buffer_layout(t) for t in caller_views)
@@ -53,6 +84,16 @@ def prepare_calls(candidate, problem, *, case_id, seed, rtol, atol):
                 if buffer_layout(output) != layout:
                     raise AssertionError("Candidate changed a supplied output buffer's storage or layout")
                 torch.testing.assert_close(view.cpu(), expected, rtol=rtol, atol=atol)
+            for tensor, layout, mask, snapshot in inputs:
+                if buffer_layout(tensor) != layout:
+                    raise AssertionError("Candidate changed an input tensor's storage or layout")
+                current = tensor.detach().cpu()
+                if mask is not None:
+                    current = current[mask]
+                torch.testing.assert_close(
+                    current, snapshot, rtol=0, atol=0, equal_nan=True,
+                    msg="Candidate modified a read-only input",
+                )
 
         invocation_id = str(invocation["index"])
         invoke = bind_candidate_call(

@@ -5,6 +5,7 @@ import { parseKernelContract, type KernelContract } from 'arsi-evaluator';
 import type { JsonObject } from '../../contracts/index.js';
 import type { OperatorbenchInput } from '../../contracts/plugin-types/operatorbench.js';
 import type { KernelExecution } from '../shared/kernel-execution.js';
+import { requireOperatorReplay } from '../shared/operator-task.js';
 import { object, string } from '../../shared/json.js';
 
 export type PreparedOperatorCase = {
@@ -45,9 +46,8 @@ export async function prepareOperatorCase({
     ...object(task.definition.contract),
     caseId: selected.id,
   });
-  const replay = operation === 'full-call' ? task.replay : undefined;
-  if (operation === 'full-call' && !replay)
-    throw new Error('Full-call evaluation requires task.replay: replay.py');
+  const replay =
+    operation === 'full-call' ? requireOperatorReplay(task.replay) : undefined;
   const root = await realpath(execution.directory);
   await mkdir(data, { recursive: true });
   for (const file of execution.sourceFiles) {

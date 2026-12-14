@@ -50,7 +50,18 @@ async function readTaskFile(directory: string, name: string): Promise<Buffer> {
   return readFile(path);
 }
 
-export async function loadOperatorTask(directory: string): Promise<{
+export function requireOperatorReplay(
+  replay: Uint8Array | undefined,
+): Uint8Array {
+  if (!replay)
+    throw new Error('Full-call evaluation requires task.replay: replay.py');
+  return replay;
+}
+
+export async function loadOperatorTask(
+  directory: string,
+  requireReplay = false,
+): Promise<{
   definition: JsonObject;
   reference: Buffer;
   replay?: Buffer;
@@ -72,6 +83,7 @@ export async function loadOperatorTask(directory: string): Promise<{
     definition.replay === undefined
       ? undefined
       : await readTaskFile(directory, 'replay.py');
+  if (requireReplay) requireOperatorReplay(replay);
   const files = {
     ...(replay && { 'replay.py': sha(replay) }),
     'problem.py': sha(reference),

@@ -1440,3 +1440,19 @@ test('operator delivery protects the full-call comparison across Recipe override
     object(record.application).initialCandidateRef,
   );
 });
+
+for (const format of ['ascendc', 'triton-ascend'] as const) {
+  test(`${format} operator search requires replay before the first evaluation`, async (t) => {
+    const f = await setup(t, { format, maxAttempts: 1 });
+    const file = join(f.root, 'example/task/task.json');
+    const task = object(JSON.parse(await readFile(file, 'utf8')));
+    delete task.replay;
+    await writeFile(file, JSON.stringify(task));
+    const id = 'missing-replay';
+    await assert.rejects(f.manager.run(f.recipePath, { id }), /task\.replay/);
+    const record = await f.manager.get(id);
+    assert.equal(object(record.usage).evaluationRuns ?? 0, 0);
+    assert.equal(f.requests.length, 0);
+    assert.deepEqual(await f.manager.facts.list('measurements'), []);
+  });
+}
