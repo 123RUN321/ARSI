@@ -42,25 +42,38 @@ export function mergeDeclarations(
 ): {
   value: JsonObject;
   directory(pointer: string): string;
-  inherited: ReadonlySet<string>;
+  expressions: ReadonlySet<string>;
 } {
   const origins = new Map<string, string>();
+  const expressions = new Set<string>();
   const recordOrigins = (
     value: JsonValue,
     pointer: string,
     directory: string | ((pointer: string) => string),
+    inherited = false,
   ): void => {
+    if (
+      inherited &&
+      typeof value === 'string' &&
+      value.trimStart().startsWith('${{')
+    )
+      expressions.add(pointer);
     origins.set(
       pointer,
       typeof directory === 'string' ? directory : directory(pointer),
     );
     if (Array.isArray(value))
       value.forEach((entry, index) =>
-        recordOrigins(entry, `${pointer}/${index}`, directory),
+        recordOrigins(entry, `${pointer}/${index}`, directory, inherited),
       );
     else if (isObject(value))
       for (const [key, entry] of Object.entries(value))
-        recordOrigins(entry, `${pointer}/${pointerPart(key)}`, directory);
+        recordOrigins(
+          entry,
+          `${pointer}/${pointerPart(key)}`,
+          directory,
+          inherited,
+        );
   };
   const merge = (
     base: JsonObject,
@@ -78,19 +91,18 @@ export function mergeDeclarations(
         for (const known of origins.keys())
           if (known === child || known.startsWith(`${child}/`)) {
             origins.delete(known);
-            inherited.delete(known);
+            expressions.delete(known);
           }
         recordOrigins(value, child, directory);
       }
     }
     return result;
   };
-  recordOrigins(defaults, '', defaultsDirectory);
-  const inherited = new Set(origins.keys());
+  recordOrigins(defaults, '', defaultsDirectory, true);
   const value = merge(defaults, override, '', overrideDirectory);
   return {
     value,
-    inherited,
+    expressions,
     directory(pointer) {
       let current = pointer;
       while (!origins.has(current) && current.includes('/'))
@@ -200,17 +212,14 @@ export class Binding {
       switched ? options.override!.directory : fallbackDirectory,
       options.override?.directory ?? fallbackDirectory,
     );
-    if (options.application && options.defaults && !switched) {
+    if (options.application && merged.expressions.size) {
       const environment = { application: { ...options.application } };
       for (const { pointer, reference } of configPathFields(
         definition.configSchema,
         merged.value,
+        merged.expressions,
       )) {
-        if (
-          !merged.inherited.has(pointer) ||
-          !reference.trimStart().startsWith('${{')
-        )
-          continue;
+        if (!merged.expressions.has(pointer)) continue;
         const path = string(
           evaluateTemplate(reference, environment),
           `${label}.config${pointer}`,

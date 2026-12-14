@@ -33,7 +33,7 @@ Policy 使用 `rsi.policy/v1`，与 `rsi.recipe/v1` 的 Recipe 配合使用。�
 
 策略依赖特定绑定配置时，可以通过可选的 `require.<name>.binding_schema` 声明对象 Schema。Recipe 组装时，系统在合并覆盖项、填充插件默认值并解析路径后，按这个 Schema 校验最终的 `{ plugin, config }`。例如，`policy.operator-search` 固定交付指标和优化方向，允许提高改进阈值。
 
-在 `defaults.bindings` 中，插件配置里标有 `x-rsi-path` 的资源路径可以用占据整个值的 `${{ ... }}` 表达式。Recipe 组装时，表达式可通过 `application.plugin` 和 `application.config` 读取已校验的 Application 绑定，并须返回路径字符串。默认相对路径以 Policy 目录为基准。Recipe 显式配置的路径优先，并以 Recipe 目录为基准。
+在 `defaults.bindings` 中，插件配置里标有 `x-rsi-path` 的资源路径可以用占据整个值的 `${{ ... }}` 表达式。Recipe 组装时，表达式可通过 `application.plugin` 和 `application.config` 读取已校验的 Application 绑定，并须返回路径字符串。默认相对路径以 Policy 目录为基准。Recipe 显式配置的路径优先，并以 Recipe 目录为基准。对于 `oneOf` 和 `anyOf`，格式等判别字段仍用于选择适用的分支。路径约束（例如 `.json` 后缀）作用于表达式的求值结果。加载器会在解析相对路径前校验完整配置。
 
 在 Reflection 文件中用 `targets.include` 授权编辑文件，用 `targets.parameters` 授权调整标量参数。两者可以单独使用，也可以同时使用。绑定名取自 `require`，字段必须已在对应绑定中配置。Recipe 可以替换整个文件。详见 [Reflection 使用指南](reflection_zh.md)。
 

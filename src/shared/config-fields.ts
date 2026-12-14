@@ -11,6 +11,7 @@ export function visitConfigValues(
   schema: JsonSchema,
   value: JsonValue,
   visit: (pointer: string, value: JsonValue, schema: JsonObject) => void,
+  pending?: ReadonlySet<string>,
 ): void {
   const root = typeof schema === 'boolean' ? {} : schema;
   const walk = (
@@ -88,13 +89,22 @@ export function visitConfigValues(
         if (keyword !== 'allOf') {
           let matcher = matchers.get(root);
           if (!matcher) {
-            matcher = new Ajv.default({ strict: false });
+            matcher = new Ajv.default({
+              strict: false,
+              allErrors: true,
+            });
             matcher.addSchema(root, rootKey);
             matchers.set(root, matcher);
           }
           const check = matcher.getSchema(`${rootKey}#${branchPointer}`);
           if (!check) throw new Error(`Missing Schema branch ${branchPointer}`);
+          // During discovery only, defer failures on pending values. Other
+          // fields still discriminate branches. Normal traversal is strict.
           matches = check(current) === true;
+          if (!matches && pending && check.errors)
+            matches = check.errors.every(({ instancePath }) =>
+              pending.has(pointer + instancePath),
+            );
         }
         if (matches) walk(branch, current, pointer, depth + 1, branchPointer);
       }
