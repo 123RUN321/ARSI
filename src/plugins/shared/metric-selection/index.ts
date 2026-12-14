@@ -320,10 +320,6 @@ export async function createMetricSelection(
             assertComparable(a, b, 'Measurement points');
         }
         objective = await comparableValues(services, a, b, metric, statistic);
-        if (itemId === undefined && statistic === undefined)
-          objective.before =
-            (await pairedBaseline(context, before, after, metric)) ??
-            objective.before;
       } else {
         const incumbent = await comparableValues(
           services,
@@ -334,7 +330,13 @@ export async function createMetricSelection(
         );
         objective = { ...incumbent, after: null };
       }
-      if (config.minRelativeImprovement > 0 && objective.before <= 0)
+      // A paired control sets the cutoff. Rejection retains the original measurement.
+      const control =
+        eligible && itemId === undefined && statistic === undefined
+          ? await pairedBaseline(context, before, after, metric)
+          : undefined;
+      const incumbentValue = control ?? objective.before;
+      if (config.minRelativeImprovement > 0 && incumbentValue <= 0)
         throw new Error(
           'Relative improvement requires a positive incumbent value',
         );
@@ -344,18 +346,18 @@ export async function createMetricSelection(
       const feasible =
         eligible && ordinaryChecks.every((check) => check.passed);
       const requiredImprovement =
-        objective.before * config.minRelativeImprovement;
+        incumbentValue * config.minRelativeImprovement;
       // Compare the cutoff directly to avoid subtraction noise at equal thresholds.
       const improved =
         objective.after !== null &&
         (config.direction === 'minimize'
-          ? objective.after < objective.before - requiredImprovement
-          : objective.after > objective.before + requiredImprovement);
+          ? objective.after < incumbentValue - requiredImprovement
+          : objective.after > incumbentValue + requiredImprovement);
       const selection = decide({
         eligible,
         feasible,
         improved,
-        incumbentValue: objective.before,
+        incumbentValue,
         candidateValue: objective.after,
         constraints: [...prerequisiteChecks, ...ordinaryChecks],
         minRelativeImprovement: config.minRelativeImprovement,
@@ -365,7 +367,7 @@ export async function createMetricSelection(
         feasible &&
         config.tieBreak === 'prefer-candidate' &&
         config.minRelativeImprovement === 0 &&
-        objective.after === objective.before;
+        objective.after === incumbentValue;
       const accepted = selection.accepted || preferTie;
       const reason = preferTie
         ? 'Equal metrics satisfy the delivery threshold'
@@ -381,7 +383,7 @@ export async function createMetricSelection(
         tieBreak: config.tieBreak,
         minRelativeImprovement: config.minRelativeImprovement,
         definitionRef: objective.definitionRef,
-        incumbentValue: objective.before,
+        incumbentValue,
         candidateValue: objective.after,
         constraints: [...prerequisiteChecks, ...ordinaryChecks],
         accepted,
@@ -397,7 +399,7 @@ export async function createMetricSelection(
         decisionRef,
         reason,
         metric,
-        incumbentValue: objective.before,
+        incumbentValue,
         candidateValue: objective.after,
         selectedValue:
           accepted && objective.after !== null

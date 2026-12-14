@@ -925,3 +925,58 @@ test('recorded ranking compares against the paired control and rejects a stale c
     await assert.rejects(select(9, 'before', [8, 8]), /Paired timing/);
   }
 });
+
+test('paired rejection reports the retained measurement value and keeps the live control for comparison', async () => {
+  const f = await selectionFixture();
+  const metric = 'fullCallMeanMs';
+  const definitionRef = await f.put({
+    id: metric,
+    description: metric,
+    unit: 'ms',
+    valueKind: 'scalar',
+    version: 1,
+    aggregation: 'mean',
+    mapping: metric,
+  });
+  const metrics = (value: number) => ({
+    candidateValid: f.validity(1),
+    [metric]: { ...f.validity(value), definitionRef },
+  });
+  const pair = await f.put({
+    metric,
+    measurementRef: 'before',
+    candidateRef: 'candidate-before',
+    controlSamples: [11, 13],
+    candidateSamples: [10, 12],
+  });
+  f.measured('before', undefined, 1, { metrics: metrics(10) });
+  f.measured('after', undefined, 1, {
+    metrics: metrics(11),
+    extensions: [typedArtifact(pairedScalarId, pairedScalarSchema, pair)],
+  });
+  const selector = await metricSelectorDefinition.create(
+    {
+      metric,
+      direction: 'minimize',
+      tieBreak: 'prefer-candidate',
+      minRelativeImprovement: 0.15,
+      ...correctness,
+    },
+    f.services,
+  );
+  try {
+    const result = await selector.execute(
+      { incumbentMeasurementRef: 'before', candidateMeasurementRef: 'after' },
+      f.services,
+    );
+    assert.equal(result.accepted, false);
+    assert.equal(result.incumbentValue, 12);
+    assert.equal(result.candidateValue, 11);
+    assert.equal(result.measurementRef, 'before');
+    assert.equal(result.selectedCandidateRef, 'candidate-before');
+    assert.equal(result.selectedValue, 10);
+    assert.equal(object(await f.read(result.decisionRef)).incumbentValue, 12);
+  } finally {
+    await selector.dispose();
+  }
+});
