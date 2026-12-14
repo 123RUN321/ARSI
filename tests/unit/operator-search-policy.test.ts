@@ -386,6 +386,21 @@ for (const [format, directory, generationGuidance] of [
     for (const { stage, instructions } of delivered) {
       const selected = await readFile(join(prompts, stage + '.md'), 'utf8');
       assert.ok(instructions.startsWith(selected.trimEnd()));
+      if (format === 'triton-ascend' && stage === 'generate') {
+        assert.match(instructions, /core_partition[\s\S]*launch grid/);
+        assert.match(
+          instructions,
+          /every supported input and launch configuration/,
+        );
+        assert.doesNotMatch(
+          instructions,
+          /Only modify the .@triton\.jit. kernel function body/,
+        );
+      }
+      if (format === 'triton-ascend' && stage === 'generate-metrics') {
+        assert.match(instructions, /verified incumbent/);
+        assert.doesNotMatch(instructions, /fix the stated failure first/i);
+      }
     }
     const bindings = object(declaration.bindings);
     object(object(bindings.proposer).config).promptsDirectory = './own-prompts';

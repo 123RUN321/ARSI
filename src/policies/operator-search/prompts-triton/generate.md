@@ -17,15 +17,12 @@ introduce techniques that were neither diagnosed nor retrieved.
 
 ## Mandatory reasoning (complete before writing code)
 
-1. **Loop trip-count derivation**: substitute the launch configuration
-   values (BLOCK sizes / grid-and-tiling config) and the runtime problem
-   sizes into every loop bound. A loop whose actual trip count is 1 is
-   degenerate -- delete the loop skeleton (keep the arange/mask
-   structure) rather than hoisting from it. Note that a loop bound
-   derived from runtime arguments remains a real loop in the compiled
-   artifact even when it executes once; it still pays loop-control
-   overhead and restricts scheduling, so degenerate loops must be
-   deleted explicitly.
+1. **Loop trip counts**. Derive the bound from runtime sizes, tile sizes
+   and launch geometry. Remove a loop only if the task contract proves
+   exactly one iteration for every supported input and launch configuration.
+   A single recorded case cannot establish that property for a dynamic bound.
+   Otherwise keep the general loop, optionally adding a guarded single-tile
+   fast path. Preserve masks and coverage for tails and multi-tile inputs.
 2. **GM round-trip consumer tracking**: for every intermediate value that
    currently round-trips through global memory (stored, then reloaded),
    list EACH consumer separately and determine which version it observes
@@ -37,11 +34,15 @@ introduce techniques that were neither diagnosed nor retrieved.
 
 ## Hard constraints
 
-- Only modify the `@triton.jit` kernel function body.
-- Keep the kernel signature (parameter names, order, `tl.constexpr`
-  parameters) exactly as-is: the harness injects configuration through it.
-- Keep every load/store address expression equivalent to the original
-  (modulo loop-variable unwrapping).
+- Prefer changes inside the `@triton.jit` body. When a `core_partition`
+  diagnosis requires it, you may also adjust the Python wrapper's launch grid,
+  tiling and launch arguments in Target-authorized files. Coordinate the kernel's
+  work assignment with the grid so every configuration covers the entire output.
+- Preserve the public `kernel_function` signature, wrapper computations,
+  runtime initialization and harness-supplied parameters. Keep launch arguments
+  consistent with the kernel signature.
+- Preserve the mapping from logical elements to load and store addresses,
+  including strides, offsets, tail masks and reduction semantics.
 - Apply only transformations supported by the diagnosed issues and the
   retrieved techniques.
 - Numerical equivalence is a hard gate. Redundant double casts

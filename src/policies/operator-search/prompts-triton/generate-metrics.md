@@ -21,8 +21,9 @@ Use the current best source, the measured bottleneck, retrieved examples, previo
    conservative change from PRIORITIZE and avoid speculative math rewrites.
 4. RAG examples teach how to implement an optimization on Ascend. They do not override the
    current tensor contract, current wrapper boundary, or recent failed-attempt evidence.
-5. If PREVIOUS ATTEMPT FAILED, fix the stated failure first. Do not add unrelated optimization
-   changes until the candidate can compile and pass precision.
+5. Start from the verified incumbent. Use rejected attempts as historical evidence
+   to refine the current hypothesis and avoid repeating the same failure. A rejected
+   change may be absent from this source. Only the repair stage edits a failed candidate.
 6. Classify CURRENT KERNEL before editing it: elementwise, reduction, transpose/copy, or
    mixed GEMM+pointwise. Choose a transformation that matches that structure; do not force a
    persistent-grid, reduction, or CV-fusion recipe onto an incompatible kernel.

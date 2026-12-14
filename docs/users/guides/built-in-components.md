@@ -75,6 +75,8 @@ A recorded kernel task accepts `float16`, `bfloat16`, `float32`, `int32`, and `i
 
 `policy.operator-search` loads prompts from `prompts-triton/` or `prompts-ascendc/` according to the kernel format. To override the Proposer or Summarizer prompts, set `bindings.proposer.config.promptsDirectory` or `bindings.summarizer.config.promptFile` in the Recipe.
 
+For Triton, a static work-partition diagnosis can lead to coordinated grid and kernel changes within the Target. Removing a loop requires a single iteration across all supported calls. Metrics proposals start from the verified incumbent and use failed attempts as history. Repair starts from the failed candidate.
+
 ### Change scope (Target)
 
 This section configures **which files optimization may change, which operations are allowed, and the limits on file size and each commit**. The built-in `application.agentbundle`, `application.inference`, and `application.kernel` store these rules in a Target file.
