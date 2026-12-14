@@ -11,6 +11,10 @@ const example = fileURLToPath(
 );
 
 test('the MMOE kit launches with its bundled runtime and site environment', async (t) => {
+  if (process.platform === 'win32')
+    return t.skip(
+      'The launcher requires Bash, POSIX file descriptors and flock',
+    );
   const root = await mkdtemp(join(tmpdir(), 'mmoe-rerun-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const kit = join(root, 'experiment kit');
@@ -76,6 +80,7 @@ console.log(JSON.stringify({
       },
     },
   );
+  assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
   const observed = run.stdout
     .trim()

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -41,9 +48,12 @@ test('the CANNBot catalog finds skills by path and opens only requested files', 
       },
     ]),
   );
-  await writeFile(join(parent, 'outside.txt'), 'outside');
-  await symlink('../outside.txt', join(root, 'escape.txt'));
-  await symlink(profiling, join(root, 'inside.md'));
+  const outside = join(parent, 'outside');
+  await mkdir(outside);
+  await writeFile(join(outside, 'file.txt'), 'outside');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  await symlink(outside, join(root, 'escape'), linkType);
+  await symlink(join(root, 'ops'), join(root, 'inside'), linkType);
 
   const run = (...args) =>
     spawnSync(process.execPath, [cli, ...args], {
@@ -60,9 +70,13 @@ test('the CANNBot catalog finds skills by path and opens only requested files', 
     [community, original],
   );
   assert.equal(run('read', community).stdout, community + '\n');
-  assert.equal(run('read', 'inside.md').stdout, profiling + '\n');
-  assert.equal(run('locate', profiling).stdout.trim(), join(root, profiling));
-  for (const path of ['../outside.txt', 'escape.txt']) {
+  const alias = 'inside/profiling/SKILL.md';
+  assert.equal(run('read', alias).stdout, profiling + '\n');
+  assert.equal(
+    run('locate', alias).stdout.trim(),
+    await realpath(join(root, profiling)),
+  );
+  for (const path of ['../outside/file.txt', 'escape/file.txt']) {
     const result = run('read', path);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /outside the catalog/);
