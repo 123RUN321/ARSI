@@ -467,8 +467,8 @@ test('operator usage identifies checkpointed rounds and untimed calls in an inte
     async read(kind, id) {
       assert.equal(id, experiment.id);
       if (kind === 'experiments') return experiment;
-      assert.equal(kind, 'checkpoints');
-      return checkpoint;
+      if (kind === 'checkpoints') return checkpoint;
+      throw Object.assign(new Error('Missing fact'), { code: 'ENOENT' });
     },
     write: async () => assert.fail('Inspection must not write facts'),
     async list(kind) {

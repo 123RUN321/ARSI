@@ -11,6 +11,7 @@ import {
 import type { RuntimeEvolutionKind } from '../../contracts/runtime-evolution.js';
 import type { Runtime } from '../../runtime/context.js';
 import { string } from '../../shared/json.js';
+import { optionalFact } from '../../shared/optional-fact.js';
 import { formatDoctorSummary } from '../../runtime/doctor/report.js';
 import {
   evaluatorTracerUrl,
@@ -122,30 +123,7 @@ export async function runCommand(
       '--operator-search-usage',
       'Include operator search call counts and timings',
     )
-    .action(
-      (
-        id: string,
-        options: { checkpoint?: boolean; operatorSearchUsage?: boolean },
-        command: Command,
-      ) =>
-        runJson(command, async ({ manager }) => {
-          const experiment = await manager.get(id, {
-            checkpoint: options.checkpoint,
-          });
-          if (!options.operatorSearchUsage) return experiment;
-          const { readOperatorSearchUsage } = await import(
-            './run/operator-search-usage.js'
-          );
-          return {
-            ...experiment,
-            operatorSearchUsage: await readOperatorSearchUsage(
-              manager.facts,
-              id,
-              experiment.output,
-            ),
-          };
-        }),
-    );
+    .action(showExperiment);
   program
     .command('cancel <experiment-id>')
     .description('Cancel an experiment')
@@ -327,12 +305,56 @@ export async function runCommand(
     command: Command,
   ): Promise<void> {
     return runJson(command, async ({ manager, registry }) => {
-      if (!kind) return manager.list();
+      if (!kind) {
+        const { includeWatchdogStartups } = await import(
+          '../../runtime/services/observation.js'
+        );
+        return includeWatchdogStartups(manager.facts, await manager.list());
+      }
       const { describeCatalog } = await import('./catalog.js');
       const catalog = await describeCatalog(registry);
       return kind === 'plugin' || kind === 'plugins'
         ? catalog.plugins
         : catalog.policies;
+    });
+  }
+
+  function showExperiment(
+    id: string,
+    options: { checkpoint?: boolean; operatorSearchUsage?: boolean },
+    command: Command,
+  ): Promise<void> {
+    return runJson(command, async ({ manager }) => {
+      let experiment;
+      let output;
+      if (
+        (await optionalFact(manager.facts, 'watchdog-startups', id)) &&
+        !(await optionalFact(manager.facts, 'experiments', id))
+      ) {
+        const { ObservationQueries } = await import(
+          '../../runtime/services/observation.js'
+        );
+        experiment = await new ObservationQueries(
+          manager.facts,
+          manager.artifacts,
+          manager.directory,
+        ).overview(id);
+      } else {
+        experiment = await manager.get(id, { checkpoint: options.checkpoint });
+        output = experiment.output;
+      }
+      if (!options.operatorSearchUsage) return experiment;
+      const { readOperatorSearchUsage } = await import(
+        './run/operator-search-usage.js'
+      );
+      return {
+        ...experiment,
+        operatorSearchUsage: await readOperatorSearchUsage(
+          manager.facts,
+          id,
+          output,
+        ),
+      };
     });
   }
 

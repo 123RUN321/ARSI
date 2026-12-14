@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import type { Binding as BindingData } from '../../contracts/recipe.js';
 import { bindingDeclarationSchema } from '../../contracts/recipe.js';
 import type { JsonObject, JsonValue } from '../../contracts/json.js';
@@ -5,6 +6,7 @@ import type { PluginContract } from '../../contracts/contract.js';
 import type { OperationDefinition } from '../../contracts/operation.js';
 import { object, string, freezeSnapshot } from '../../shared/json.js';
 import { validate } from '../../shared/schema.js';
+import type { Policy } from '../policy/policy.js';
 import type { Registry } from '../registry/index.js';
 import { configPathFields } from '../../shared/paths.js';
 import { evaluateTemplate } from '../policy/expression.js';
@@ -121,6 +123,32 @@ export class Binding {
 
   get pluginId(): string {
     return this.definition.id;
+  }
+
+  static fromPolicy(
+    name: string,
+    policy: Policy,
+    registry: Registry,
+    provided: JsonObject,
+    recipeDirectory: string,
+    application?: BindingData,
+  ): Binding {
+    const defaults = object(policy.defaults.bindings ?? {});
+    return Binding.resolve({
+      name,
+      required: policy.requirements[name]!,
+      registry,
+      application,
+      ...(Object.hasOwn(defaults, name) && {
+        defaults: {
+          declaration: defaults[name],
+          directory: dirname(policy.sourcePath),
+        },
+      }),
+      ...(Object.hasOwn(provided, name) && {
+        override: { declaration: provided[name], directory: recipeDirectory },
+      }),
+    });
   }
 
   static resolve(options: ResolveBindingOptions): Binding {
