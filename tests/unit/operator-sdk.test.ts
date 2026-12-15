@@ -1,4 +1,7 @@
-import { useOperatorSdkTestEnvironment } from '../fixtures/operator-sdk/environment.js';
+import {
+  supportsRecordedTiming,
+  useOperatorSdkTestEnvironment,
+} from '../fixtures/operator-sdk/environment.js';
 import { prepareNodeFixture } from '../fixtures/operator-sdk/executable.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -783,7 +786,7 @@ setInterval(() => {}, 1000);
   await operation.dispose();
 
   await t.test(
-    'paired controls must match before acquiring or charging for a candidate',
+    'recorded timing requires SDK support and matching controls before charging',
     async (t) => {
       const taskPath = join(taskDirectory, 'task.json');
       const task = object(JSON.parse(await readFile(taskPath, 'utf8')));
@@ -795,13 +798,22 @@ setInterval(() => {}, 1000);
         join(taskDirectory, 'replay.py'),
         '# Synthetic device adapter\n',
       );
-      const paired = await createOperatorbench(
+      const initialCharges = charges;
+      const initialReleases = releases;
+      const creating = createOperatorbench(
         {
           ...config,
           task: { directory: taskDirectory, recordedRanking: true },
         },
         context,
       );
+      if (!supportsRecordedTiming) {
+        await assert.rejects(creating, /does not support recorded timing/);
+        assert.equal(charges, initialCharges);
+        assert.equal(releases, initialReleases);
+        return;
+      }
+      const paired = await creating;
       t.after(() => paired.dispose());
       const baseline = await paired.execute(
         input,

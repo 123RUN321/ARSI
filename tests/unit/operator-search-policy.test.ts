@@ -1,4 +1,7 @@
-import { useOperatorSdkTestEnvironment } from '../fixtures/operator-sdk/environment.js';
+import {
+  supportsRecordedTiming,
+  useOperatorSdkTestEnvironment,
+} from '../fixtures/operator-sdk/environment.js';
 import { legacyOperatorbenchContract } from '../fixtures/operator-sdk/legacy-contract.js';
 import { prepareFixtureProfiler } from '../fixtures/operator-sdk/setup.js';
 import assert from 'node:assert/strict';
@@ -1177,7 +1180,11 @@ test('recorded ranking rejects an explicit null diagnostic switch', async (t) =>
 });
 
 for (const enabled of [false, true]) {
-  test(`resume keeps the original operator timing mode (recorded=${enabled})`, async (t) => {
+  const unsupported = enabled && !supportsRecordedTiming;
+  const name = unsupported
+    ? 'recorded ranking fails before model calls or measurements on an unsupported SDK'
+    : `resume keeps the original operator timing mode (recorded=${enabled})`;
+  test(name, async (t) => {
     const f = await setup(t, {
       format: 'ascendc',
       noIssues: true,
@@ -1189,6 +1196,15 @@ for (const enabled of [false, true]) {
     if (enabled) task.recordedRanking = true;
     await writeFile(f.recipePath, stringify(recipe));
     const id = 'resume-timing-mode';
+    if (unsupported) {
+      await assert.rejects(
+        f.manager.run(f.recipePath, { id }),
+        /does not support recorded timing/,
+      );
+      assert.deepEqual(await f.manager.facts.list('measurements'), []);
+      assert.equal(f.requests.length, 0);
+      return;
+    }
     await assert.rejects(
       f.manager.run(f.recipePath, { id }),
       /Budget exceeded: evaluationRuns/,
@@ -1226,6 +1242,8 @@ for (const enabled of [false, true]) {
 }
 
 test('recorded delivery rejects a changed protocol before charging and resumes with the original one', async (t) => {
+  if (!supportsRecordedTiming)
+    return t.skip('Requires an Evaluator with recorded timing');
   const f = await setup(t, {
     format: 'ascendc',
     maxAttempts: 1,
@@ -1261,6 +1279,8 @@ test('recorded delivery rejects a changed protocol before charging and resumes w
 });
 
 test('recorded repairs compare with the current incumbent and deliver against the frozen baseline', async (t) => {
+  if (!supportsRecordedTiming)
+    return t.skip('Requires an Evaluator with recorded timing');
   const f = await setup(t, {
     format: 'ascendc',
     maxAttempts: 1,
@@ -1330,6 +1350,8 @@ for (const [duration, control, threshold, ranked, accepted] of [
   [9, 9, 0.02, false, false],
 ] as const) {
   test(`paired replay ranks ${duration} vs ${control} ms and delivers with threshold ${threshold}`, async (t) => {
+    if (!supportsRecordedTiming)
+      return t.skip('Requires an Evaluator with recorded timing');
     const f = await setup(t, {
       format: 'ascendc',
       maxAttempts: 1,
@@ -1385,6 +1407,8 @@ for (const [duration, control, threshold, ranked, accepted] of [
 
 for (const [marker, milliseconds, accepted] of [
   ['fixture:full-call=9', 9, true],
+  // Without opt-in, the same 11 ms candidate above must lose to the stored 10 ms baseline.
+  ['fixture:full-call=11 fixture:control=12', 11, false],
   ['fixture:full-call=15', 15, false],
   ['fixture:full-incorrect', null, false],
 ] as const) {

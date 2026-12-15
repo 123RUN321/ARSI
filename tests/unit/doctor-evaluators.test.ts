@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { supportsRecordedTiming } from '../fixtures/operator-sdk/environment.js';
 import assert from 'node:assert/strict';
 import {
   mkdir,
@@ -484,7 +485,7 @@ test('inferencebench rejects service fields owned by its Application before SDK 
   assert.equal(calls, 0);
 });
 
-test('recorded operator doctor checks inventory and replay hooks without executing the adapter', async (t) => {
+test('recorded operator doctor checks SDK support before inventory and replay hooks', async (t) => {
   const f = await fixture(t);
   const example = resolve('examples/artifacts/kernel/transpose-copy-triton');
   const directory = join(f.directory, 'baseline');
@@ -536,8 +537,12 @@ def prepare_calls(*args, **options):
   const doctor = createOperatorbenchDoctor(async () => nativeReport());
   const { checks } = await doctor(context);
   assert.equal(checks[0]!.status, 'failed');
-  assert.match(checks[0]!.reason ?? '', /single-file/);
   assert.equal(checks[1]!.status, 'unchecked');
+  if (!supportsRecordedTiming) {
+    assert.match(checks[0]!.reason ?? '', /does not support recorded timing/);
+    return;
+  }
+  assert.match(checks[0]!.reason ?? '', /single-file/);
   await rm(join(directory, 'helper.py'));
   const missing = await doctor(context);
   assert.match(missing.checks[0]!.reason ?? '', /isolate_incumbent/);
