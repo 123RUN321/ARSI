@@ -139,7 +139,7 @@ Doctor 检查已启用的运行时演进模块配置、显式指定的 Memory �
 
 ### Evaluator
 
-内置 Evaluator 都通过各自的配置适配器调用已安装的 Evaluator SDK doctor。配置与输出路径位于隔离的临时目录。
+下表中的 Evaluator 通过各自的配置适配器调用已安装的 Evaluator SDK doctor。配置与输出路径位于隔离的临时目录。`evaluator.gym` 根据评测或晋级模式执行自己的检查，只验证配置中的服务地址，不连接 Gym 服务。
 
 通过 `sdk-doctor.details` 查看原生检查与网络证据。`sdk.coverage` 和 `sdk.network` 分别报告前提覆盖范围和网络就绪情况。
 

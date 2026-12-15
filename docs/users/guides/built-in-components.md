@@ -79,6 +79,20 @@ For a single-file Ascend C task, enable `bindings.evaluator.config.task.recorded
 
 Run Doctor before starting. Evaluator 0.0.8 supports the default workflow. Leave `recordedRanking` and `profileLayouts` off with this version. Enabling recorded ranking requires an SDK that exports `parseKernelRecordedTiming`. An incompatible SDK rejects the request before evaluation without switching to single-case ranking. When you enable recorded ranking, `policy.operator-search` binds `evaluator.operatorbench-recorded` with `contract.operatorbench-recorded`. By default, `evaluator.operatorbench` and third-party plugins keep the original `contract.operatorbench` request and response schemas.
 
+For an Ascend C experiment, start with separate, disposable checkouts of ARSI and a compatible SDK such as [Evaluator b1d31f2](https://github.com/ARSI-LAB/ARSI-Evaluator/commit/b1d31f28f03d93ff29205d53ef41aebf4b3dee34) in `../ARSI-Evaluator`. From the ARSI directory, install each project with its own lockfile. Apply ARSI's profiling compatibility patch to the SDK build before linking it.
+
+```sh
+pnpm --dir ../ARSI-Evaluator install --frozen-lockfile
+pnpm install --frozen-lockfile
+cp node_modules/arsi-evaluator/install-operator-profile.mjs ../ARSI-Evaluator/
+node ../ARSI-Evaluator/install-operator-profile.mjs
+pnpm link ../ARSI-Evaluator --config.allow-unused-patches=true
+pnpm build
+pnpm arsi doctor my-experiment/recipe.yaml
+```
+
+The link replaces the packaged SDK, so pnpm cannot apply its package patch automatically. Keep the resulting workspace and lockfile changes local. Use `pnpm arsi` from this checkout for both Doctor and search. Reapply the profiling script if you rebuild the SDK.
+
 For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Omit `bindings.selector.config.itemId` because the paired samples cover the entire measurement. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
 
 Optionally enable `profileLayouts` on the same task and implement `layout_key(problem, invocation_id)`. The first call of each group provides diagnostic reset, submission and device times alongside group frequency. Grouping preserves order and multiplicity for full workload ranking. Diagnostic aggregates cannot serve as hardware counter citations.

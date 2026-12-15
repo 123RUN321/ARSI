@@ -139,7 +139,7 @@ Doctor checks the configurations of enabled runtime evolution modules, the Memor
 
 ### Evaluators
 
-The built-in Evaluators use their configuration adapters to call the installed Evaluator SDK doctor. Configuration and output paths stay in the isolated temporary directory.
+The Evaluators in the table below call the installed Evaluator SDK doctor through their configuration adapters. Configuration and output paths stay in the isolated temporary directory. `evaluator.gym` runs its own checks for evaluation or promotion. It validates the configured service URL without contacting Gym.
 
 Read `sdk-doctor.details` for native checks and network evidence. `sdk.coverage` and `sdk.network` report prerequisite coverage and network readiness.
 
