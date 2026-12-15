@@ -35,6 +35,8 @@ The Policy's `require` specifies the contract, and the binding selects a plugin 
 
 For paired replay, import `recordedOperatorbenchContract` and `RecordedOperatorbenchInput` from `arsi/contracts`. The `evaluate` and `full-call` actions accept an optional `pairedIncumbentMeasurementRef`. Omit it for the initial baseline. For search, pass the current incumbent’s `evaluate` measurement. For delivery, pass the frozen baseline’s `full-call` measurement. The control must match the case, seed, timing settings and evaluator builds. The `profile` action still requires `assessmentMeasurementRef`. All three actions return `OperatorbenchOutput`.
 
+For paired measurements, the reported candidate mean must match the mean of its samples within a relative tolerance of `1e-12`. This tolerance covers rounding during validation only. The selector uses the reported value and the configured improvement threshold without rounding. Control references and sample counts must match exactly.
+
 ## Register an Application
 
 An Application supplies all five handlers in `actions`. Each receives the input for its action, the current call's RuntimeContext, and the state of this Application instance. Each returns the corresponding output, including its `action` field. The Registry supplies `contract.application`.

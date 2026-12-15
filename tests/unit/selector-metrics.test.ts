@@ -920,6 +920,14 @@ test('recorded ranking compares against the paired control and rejects a stale c
     const accepted = await select(9.79);
     assert.equal(accepted.accepted, true);
     assert.equal(accepted.incumbentValue, 10);
+    const rounded = await select(0.15, 'before', [0.1, 0.2]);
+    assert.equal(rounded.accepted, true);
+    assert.equal(rounded.incumbentValue, 10);
+    assert.equal(rounded.candidateValue, 0.15);
+    await assert.rejects(
+      select(0.15001, 'before', [0.1, 0.2]),
+      /Paired timing/,
+    );
     await assert.rejects(select(9, 'stale'), /Paired timing/);
     await assert.rejects(select(9, 'before', [9]), /Paired timing/);
     await assert.rejects(select(9, 'before', [8, 8]), /Paired timing/);

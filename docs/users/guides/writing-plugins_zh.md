@@ -35,6 +35,8 @@ Policy 的 `require` 指定所需契约，绑定时需要选择满足该契约�
 
 实现配对回放时，从 `arsi/contracts` 导入 `recordedOperatorbenchContract` 和 `RecordedOperatorbenchInput`。`evaluate` 和 `full-call` 支持可选输入 `pairedIncumbentMeasurementRef`。初测基线时省略该字段。搜索时传入当前已采纳版本的 `evaluate` 测量引用，交付时传入冻结基线的 `full-call` 测量引用。对照测量须使用相同的用例、种子、计时参数及评测器构建版本。`profile` 仍要求传入 `assessmentMeasurementRef`。三种动作均返回 `OperatorbenchOutput`。
 
+配对测量中，候选上报均值与样本重算均值的相对误差不得超过 `1e-12`。该容差只用于校验舍入误差。选择器直接使用上报值和配置的改善门槛进行比较，不做取整。对照引用和样本数必须完全匹配。
+
 ## 注册 Application
 
 Application 在 `actions` 中提供全部五个处理函数。每个函数接收对应动作的输入、当前调用的 RuntimeContext 和该 Application 实例的状态，并返回包含对应 `action` 字段的输出。Registry 自动关联 `contract.application`。
