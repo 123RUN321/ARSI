@@ -10,6 +10,8 @@
 - `arsi list plugins`：查看插件描述、契约及输入、输出和配置 Schema。
 - `arsi list policies`：查看 Policy 描述、Schema、所需契约及符合契约的插件。
 
+`policy.operator-search` 的 `defaults.bindings.evaluator.plugin` 仍为 `evaluator.operatorbench`。在 Policy 列表的 `require.evaluator.variants` 中可查看录制评测器，在插件列表的 `compatiblePolicies` 中可查看它适用的 Policy。两处的 `when` 都标明启用该评测器所需的 Recipe 设置 `bindings.evaluator.config.task.recordedRanking: true`。
+
 内置注册定义见[内置注册表](../../../src/runtime/builtins.ts)。在使用时需要内置组件时注意：契约匹配表示接口兼容，选择插件时还需确认其功能是否适合当前任务。
 
 ## Policy

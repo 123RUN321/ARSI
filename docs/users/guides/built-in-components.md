@@ -10,6 +10,8 @@ Use these commands to inspect the available components:
 - `arsi list plugins`: View plugin descriptions, contracts, and input, output, and configuration Schemas.
 - `arsi list policies`: View Policy descriptions, Schemas, required contracts, and plugins that satisfy those contracts.
 
+For `policy.operator-search`, `defaults.bindings.evaluator.plugin` remains `evaluator.operatorbench`. The policy list shows the recorded evaluator under `require.evaluator.variants`. The plugin list shows the same condition under `compatiblePolicies`. In both views, `when` gives the Recipe setting that activates the variant, `bindings.evaluator.config.task.recordedRanking: true`.
+
 Built-in registrations are defined in the [built-in registry](../../../src/runtime/builtins.ts). Matching contracts indicate compatible interfaces; check whether a plugin's functionality suits your task before selecting it.
 
 ## Policy

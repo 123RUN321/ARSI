@@ -144,7 +144,7 @@ export class Recipe {
     const selectedPolicy = object(data.policy, 'recipe.policy');
     const policyId = string(selectedPolicy.id, 'recipe.policy.id');
     const provided = object(data.bindings ?? {}, 'recipe.bindings');
-    const prepare = registry.policyPreparation(policyId);
+    const prepare = registry.policyVariant(policyId)?.prepare;
     const policy =
       options.policy ??
       (await Policy.load(

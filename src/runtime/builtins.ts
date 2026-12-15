@@ -92,7 +92,12 @@ export async function registerBuiltins(registry: Registry): Promise<void> {
       policy.id,
       file,
       policy.id === 'policy.operator-search'
-        ? prepareRecordedRanking
+        ? {
+            binding: 'evaluator',
+            plugin: recordedOperatorbenchDefinition.id,
+            when: { 'bindings.evaluator.config.task.recordedRanking': true },
+            prepare: prepareRecordedRanking,
+          }
         : undefined,
     );
   }
