@@ -95,6 +95,8 @@ The link replaces the packaged SDK, so pnpm cannot apply its package patch autom
 
 For search, use `selector.metric` to minimize `latencyMeanMs` and require `candidateValid`. Omit `bindings.selector.config.itemId` because the paired samples cover the entire measurement. Delivery keeps its fixed settings. To require a reduction strictly greater than 2% at both stages, set `minRelativeImprovement: 0.02` under both `bindings.selector.config` and `bindings.deliverySelector.config`. Leave the delivery tie rule unchanged. Interleaving two versions increases device work within each evaluation call.
 
+For positive thresholds, paired means within a relative `1e-12` of the cutoff count as reaching the cutoff, so they do not qualify. This accounts for rounding when summing samples. At zero threshold, an exact tie in search retains the incumbent unless you set `bindings.selector.config.tieBreak` to `prefer-candidate`. The attempt summary follows the search decision. Delivery evaluates its own threshold independently.
+
 Optionally enable `profileLayouts` on the same task and implement `layout_key(problem, invocation_id)`. The first call of each group provides diagnostic reset, submission and device times alongside group frequency. Grouping preserves order and multiplicity for full workload ranking. Diagnostic aggregates cannot serve as hardware counter citations.
 
 `policy.operator-search` loads prompts from `prompts-triton/` or `prompts-ascendc/` according to the kernel format. To override the Proposer or Summarizer prompts, set `bindings.proposer.config.promptsDirectory` or `bindings.summarizer.config.promptFile` in the Recipe.

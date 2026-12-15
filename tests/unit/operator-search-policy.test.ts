@@ -502,6 +502,28 @@ test('static SDK search summarizes a failed repair chain and delivers it to a fr
   );
 });
 
+test('operator summaries honor the search tie rule independently of delivery', async (t) => {
+  const f = await setup(t, {
+    markers: ['fixture:latency=10 # alternate implementation'],
+    maxAttempts: 1,
+  });
+  const recipe = object(parse(await readFile(f.recipePath, 'utf8')));
+  const bindings = object(recipe.bindings);
+  Object.assign(object(object(bindings.selector).config), {
+    minRelativeImprovement: 0,
+    tieBreak: 'prefer-candidate',
+  });
+  bindings.deliverySelector = { config: { minRelativeImprovement: 0.02 } };
+  await writeFile(f.recipePath, stringify(recipe));
+  const experiment = await f.manager.run(f.recipePath, { id: 'search-tie' });
+  assert.equal(experiment.status, 'succeeded');
+  const output = object(experiment.output);
+  assert.equal(output.stopReason, 'accepted');
+  const initial = object(experiment.application).initialCandidateRef;
+  assert.notEqual(object(output.delivery).rankedCandidateRef, initial);
+  assert.equal(output.bestCandidateRef, initial);
+});
+
 test('empty diagnosis performs only baseline and final SDK measurements without a fabricated summary', async (t) => {
   const f = await setup(t, { noIssues: true });
   const result = await f.manager.run(f.recipePath, { id: 'no-issues' });
@@ -1348,6 +1370,7 @@ for (const [duration, control, threshold, ranked, accepted] of [
   [11, 12, 0.02, true, true],
   [11, 12, 0.15, true, false],
   [9, 9, 0.02, false, false],
+  [1.029, 1.05, 0.02, false, false],
 ] as const) {
   test(`paired replay ranks ${duration} vs ${control} ms and delivers with threshold ${threshold}`, async (t) => {
     if (!supportsRecordedTiming)

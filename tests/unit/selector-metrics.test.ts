@@ -883,12 +883,14 @@ test('recorded ranking compares against the paired control and rejects a stale c
       meanMs: number,
       measurementRef = 'before',
       candidateSamples = [meanMs, meanMs],
+      controlSamples = [9, 11],
+      direction: 'minimize' | 'maximize' = 'minimize',
     ) => {
       const artifactRef = await f.put({
         metric,
         measurementRef,
         candidateRef: 'candidate-before',
-        controlSamples: [9, 11],
+        controlSamples,
         candidateSamples,
       });
       measured('after', meanMs, [
@@ -897,7 +899,7 @@ test('recorded ranking compares against the paired control and rejects a stale c
       const selector = await metricSelectorDefinition.create(
         {
           metric,
-          direction: 'minimize',
+          direction,
           minRelativeImprovement: 0.02,
           ...correctness,
         },
@@ -916,6 +918,27 @@ test('recorded ranking compares against the paired control and rejects a stale c
       }
     };
     assert.equal((await select(9.8)).accepted, false);
+    // Twenty identical timings can round the mean across the strict cutoff.
+    for (const [direction, control, boundary, step] of [
+      ['minimize', 1.05, 1.029, -0.00001],
+      ['maximize', 0.95, 0.969, 0.00001],
+    ] as const) {
+      for (const delta of [-1, 0, 1]) {
+        const value = boundary + delta * step;
+        const result = await select(
+          value,
+          'before',
+          Array(20).fill(value),
+          Array(20).fill(control),
+          direction,
+        );
+        assert.equal(
+          result.accepted,
+          delta > 0,
+          `${metric}: ${direction} ${value}`,
+        );
+      }
+    }
     assert.equal((await select(11)).accepted, false);
     const accepted = await select(9.79);
     assert.equal(accepted.accepted, true);

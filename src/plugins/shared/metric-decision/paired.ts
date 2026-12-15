@@ -20,10 +20,11 @@ function mean(samples: number[]): number {
   return value;
 }
 
-function matchesMean(samples: number[], reported: unknown): boolean {
-  const computed = mean(samples);
-  // Allow relative roundoff across SDK reducers only when validating the receipt.
-  // Selection still uses the reported metric and the original strict cutoff.
+/** The SDK and selector can reduce the same paired samples in different orders. */
+export function matchesPairedMean(
+  reported: unknown,
+  computed: number,
+): boolean {
   return (
     typeof reported === 'number' &&
     Math.abs(reported - computed) <= 1e-12 * Math.abs(computed)
@@ -66,9 +67,9 @@ export async function pairedBaseline(
     pair.measurementRef !== before.ref ||
     pair.candidateRef !== before.candidateRef ||
     control.length !== candidate.length ||
-    !matchesMean(
-      candidate,
+    !matchesPairedMean(
       object(object(object(after.metrics)[metric]).value).value,
+      mean(candidate),
     )
   )
     throw new Error('Paired timing does not match the decision measurements');

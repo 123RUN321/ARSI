@@ -100,7 +100,7 @@ const result = {
 await mkdir(dirname(output), { recursive: true });
 if (request.operation === 'full-call') {
   const fullMs = Number(
-    /fixture:full-call=(\d+)/u.exec(source)?.[1] ?? latency,
+    /fixture:full-call=(\d+(?:\.\d+)?)/u.exec(source)?.[1] ?? latency,
   );
   const failed = source.includes('fixture:full-incorrect');
   const infra = source.includes('fixture:full-unavailable');
@@ -135,7 +135,7 @@ if (request.operation === 'full-call') {
     replay.warmupSamplesMs = Array(request.warmup).fill(fullMs);
     if (incumbent) {
       const control = Number(
-        /fixture:control=(\d+)/u.exec(source)?.[1] ?? fullMs,
+        /fixture:control=(\d+(?:\.\d+)?)/u.exec(source)?.[1] ?? fullMs,
       );
       const order = (count) =>
         Array.from({ length: count }, (_, i) => (i % 2 ? 'BA' : 'AB'));

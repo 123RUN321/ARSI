@@ -17,7 +17,10 @@ import {
   parseTarget,
 } from '../file-application/target.js';
 import { pairedBaseline } from '../metric-decision/paired.js';
-import { readDecisionFeedback } from '../metric-decision/index.js';
+import {
+  metricPreference,
+  readDecisionFeedback,
+} from '../metric-decision/index.js';
 import {
   type StaticIssue,
   type OperatorAnalysisIdentity,
@@ -297,7 +300,7 @@ export async function readAttemptFacts(
     attempt.candidateRefs.length !== attempt.measurementRefs.length
   )
     throw new Error('Operator candidate assessment coverage mismatch');
-  let control = before;
+  let pairedControl: number | undefined;
   let parentRef = attempt.rootCandidateRef;
   for (let index = 0; index < attempt.candidateRefs.length; index++) {
     const candidate = await readOperatorCandidate(
@@ -342,9 +345,12 @@ export async function readAttemptFacts(
       continue;
     }
     if (correct === 1)
-      control =
-        (await pairedBaseline(context, baseline, measured, 'latencyMeanMs')) ??
-        before;
+      pairedControl = await pairedBaseline(
+        context,
+        baseline,
+        measured,
+        'latencyMeanMs',
+      );
     facts.wasTransformCorrect = correct === 1;
     facts.candidateMs = latency;
   }
@@ -361,18 +367,15 @@ export async function readAttemptFacts(
   }
   if (attempt.decisionRef === null)
     throw new Error('Operator valid summary requires selection');
-  // The shared reader validates the decision Schema and actual candidate metric/constraints.
-  const decision = object(
-    await context.artifacts.readJson(attempt.decisionRef),
-  );
+  const control = pairedControl ?? before;
   const feedback = await readDecisionFeedback(
     attempt.measurementRefs.at(-1)!,
     attempt.decisionRef,
     attempt.candidateRefs.at(-1)!,
     context,
   );
+  const { decision } = feedback;
   if (
-    !Array.isArray(decision.measurementRefs) ||
     decision.measurementRefs[0] !== attempt.baselineMeasurementRef ||
     decision.metric !== 'latencyMeanMs' ||
     decision.statistic !== null ||
@@ -385,8 +388,8 @@ export async function readAttemptFacts(
   if (after === null)
     throw new Error('Operator valid summary candidate latency unavailable');
   facts.accepted =
-    after < control - control * Number(decision.minRelativeImprovement) &&
-    feedback.constraints.every((value) => value <= 0);
+    metricPreference(control, after, decision, pairedControl !== undefined) !==
+      'retain' && feedback.constraints.every((value) => value <= 0);
   if (
     facts.accepted !== decision.accepted ||
     attempt.outcome !== (facts.accepted ? 'adopted' : 'verified-no-gain')

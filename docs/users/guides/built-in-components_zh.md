@@ -95,6 +95,8 @@ pnpm arsi doctor my-experiment/recipe.yaml
 
 搜索时用 `selector.metric` 最小化 `latencyMeanMs`，并设置 `candidateValid` 前置条件。配对样本覆盖完整测量，请省略 `bindings.selector.config.itemId`。交付沿用固定规则。如需两个阶段的耗时降幅都严格超过 2%，分别在 `bindings.selector.config` 和 `bindings.deliverySelector.config` 下设置 `minRelativeImprovement: 0.02`，保留原有交付平局规则。每次评测交错运行两个版本，会增加设备工作量。
 
+阈值为正时，配对均值与采纳分界值的相对差距在 `1e-12` 以内时视为恰好达到分界值，不予采纳，以免样本累加的舍入误差导致误判。阈值为零时，搜索遇到完全相同的指标默认保留当前版本，设置 `bindings.selector.config.tieBreak` 为 `prefer-candidate` 可改为采纳候选。尝试总结沿用搜索的判断，交付阶段独立检查自己的阈值。
+
 可额外启用同一任务下的 `profileLayouts`。适配器须提供 `layout_key(problem, invocation_id)`。每组首条调用提供频次、复位、提交和设备耗时等诊断信息。布局分组不改变全量计时顺序和频次，诊断值不能替代硬件指标引用。
 
 `policy.operator-search` 按算子格式从 `prompts-triton/` 或 `prompts-ascendc/` 加载提示词。要覆盖 Proposer 或 Summarizer 的提示词，在 Recipe 中设置 `bindings.proposer.config.promptsDirectory` 或 `bindings.summarizer.config.promptFile`。
